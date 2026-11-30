@@ -22,4 +22,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc fonts-liberation fonts-dejavu-core fonts-crosextra-carlito
       - run: uv sync --locked
       - run: node --check app/static/app.js
+      - run: node --check app/static/companies.js
       - run: uv run --no-sync python -m pytest -q

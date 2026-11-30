@@ -1,0 +1,42 @@
+/* Company selection and Starlab only; Quality component styles are unchanged. */
+.portal-brands { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.starlab-header-mark { display: grid; background: #fff; color: #155523; padding: 6px 12px; border-radius: 7px; text-decoration: none; line-height: 1.15; }
+.starlab-header-mark strong { font-family: Georgia, serif; font-size: 21px; letter-spacing: .7px; }
+.starlab-header-mark strong span, .starlab-wordmark strong span { color: #101461; }
+.starlab-header-mark small { letter-spacing: 2.5px; font-size: 8px; color: #222; }
+.company-picker { padding: 15px 0 30px; }
+.company-picker-heading h2 { font-size: clamp(25px, 3.3vw, 40px); line-height: 1.2; margin: 12px 0; }
+.company-picker-heading p { color: var(--muted); margin: 0 0 25px; }
+.company-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.company-card { text-align: left; display: flex; flex-direction: column; gap: 16px; min-height: 210px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 27px; cursor: pointer; }
+.company-card:hover, .company-card.is-selected { border-color: var(--mint); box-shadow: 0 0 0 1px var(--mint); }
+.company-card:disabled { cursor: default; }
+.company-card > span:not(:first-child) { color: var(--muted); font-size: 13px; }
+.company-card .company-card-action { color: var(--mint) !important; margin-top: auto; font-weight: 650; }
+.company-card-brand { display: flex; align-items: center; gap: 18px; min-height: 75px; }
+.company-card-brand img { background: #f3f6f2; border-radius: 9px; object-fit: contain; padding: 6px; }
+.company-card-brand strong { display: block; font-size: 30px; line-height: 1.2; }
+.company-card-brand small { display: block; color: var(--muted); margin-top: 6px; }
+.starlab-wordmark { background: #fff; border-radius: 7px; padding: 10px 18px; display: inline-flex; align-self: flex-start; flex-direction: column; line-height: 1.05; }
+.starlab-wordmark strong { font: 36px Georgia, serif; color: #155523; }
+.starlab-wordmark small { color: #222; letter-spacing: 3px; font-size: 11px; }
+.company-lock { color: var(--muted); margin-top: 14px; }
+.starlab-workspace { padding: 24px 0 12px; }
+.starlab-intro { max-width: 800px; margin-bottom: 32px; }
+.starlab-intro h1 { font-size: clamp(33px, 4.5vw, 58px); line-height: 1.12; }
+.starlab-intro > p { color: var(--muted); max-width: 680px; }
+.starlab-stage { border-left: 3px solid var(--mint); padding-left: 16px; }
+.starlab-panel { max-width: 900px; margin: auto; }
+.starlab-panel form { display: flex; flex-direction: column; gap: 15px; }
+.starlab-panel input[type=file] { max-width: 100%; }
+.starlab-panel small { color: var(--muted); }
+.starlab-export { margin: 20px 0; }
+.starlab-export button { background: var(--mint); border: 0; border-radius: 7px; padding: 12px 18px; color: #09271e; cursor: pointer; }
+body.company-starlab .corporate-link { display: none; }
+@media (max-width: 720px) {
+  .company-cards { grid-template-columns: 1fr; }
+  .company-card { min-height: 185px; padding: 22px; }
+  .portal-brands { gap: 12px; }
+  .starlab-header-mark strong { font-size: 17px; }
+  .starlab-wordmark strong { font-size: 30px; }
+}
