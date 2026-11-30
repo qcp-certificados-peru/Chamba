@@ -32,16 +32,23 @@
       const row = document.createElement("div");
       row.className = "file-row";
       const name = document.createElement("span");
+      name.className = "filename";
       name.textContent = file.name;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "remove";
-      remove.textContent = "Quitar";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Quitar " + file.name);
       remove.disabled = busy;
       remove.addEventListener("click", () => { files.splice(index, 1); render(); });
-      row.append(name, remove);
+      const top = document.createElement("div");
+      top.className = "file-top";
+      top.append(name, remove);
+      row.append(top);
       byId("starlab-file-list").append(row);
     }
+    byId("starlab-selection-summary").hidden = files.length === 0;
+    byId("starlab-file-count").textContent = files.length === 1 ? "1 archivo seleccionado" : files.length + " archivos seleccionados";
     byId("starlab-submit").disabled = busy || !ready || files.length === 0;
     byId("starlab-files").disabled = busy || !ready;
     byId("starlab-download-links").disabled = busy;
@@ -56,11 +63,14 @@
       const config = await response.json();
       ready = config.ready === true;
       configurationLoaded = true;
+      byId("starlab-status").classList.toggle("is-ready", ready);
+      byId("starlab-status").classList.toggle("is-unavailable", !ready);
       byId("starlab-status").textContent = ready
         ? (config.backend === "local" ? "Modo de prueba local de Starlab. Los archivos se mantienen separados de Quality."
           : "Starlab tiene su carpeta de emisión propia. El PDF y su QR se guardarán allí.")
         : "Starlab está en preparación: falta configurar su carpeta de emisión. Puedes continuar trabajando con Quality.";
     } catch (error) {
+      byId("starlab-status").classList.add("is-unavailable");
       byId("starlab-status").textContent = error.message;
     }
     render();
@@ -90,18 +100,44 @@
     });
   }
 
-  byId("starlab-files").addEventListener("change", event => {
-    if (busy || !ready) return;
+  function addFiles(incoming) {
+    if (busy || !ready || selected !== "starlab") return;
     const errors = [];
-    for (const file of event.target.files) {
+    for (const file of incoming) {
       if (!/\.pdf$/i.test(file.name)) { errors.push("Starlab admite PDF en esta primera versión; el Excel está en validación."); continue; }
       if (file.size > 15 * 1024 * 1024) { errors.push(file.name + ": supera los 15 MB."); continue; }
       if (files.length >= 20) { errors.push("El lote de Starlab admite hasta 20 PDF."); break; }
       if (!files.some(old => old.name === file.name && old.size === file.size && old.lastModified === file.lastModified)) files.push(file);
     }
-    event.target.value = "";
     message(errors.join(" "));
     render();
+  }
+  byId("starlab-files").addEventListener("change", event => {
+    addFiles(event.target.files);
+    event.target.value = "";
+  });
+  const dropzone = byId("starlab-dropzone");
+  let dragDepth = 0;
+  dropzone.addEventListener("dragenter", event => {
+    event.preventDefault();
+    if (busy || !ready) return;
+    dragDepth++;
+    dropzone.classList.add("dragover");
+  });
+  dropzone.addEventListener("dragover", event => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = busy || !ready ? "none" : "copy";
+  });
+  dropzone.addEventListener("dragleave", event => {
+    event.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropzone.classList.remove("dragover");
+  });
+  dropzone.addEventListener("drop", event => {
+    event.preventDefault();
+    dragDepth = 0;
+    dropzone.classList.remove("dragover");
+    addFiles(event.dataTransfer?.files || []);
   });
 
   function resultCard(file, result, error) {

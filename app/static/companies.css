@@ -21,17 +21,19 @@
 .starlab-wordmark strong { font: 36px Georgia, serif; color: #155523; }
 .starlab-wordmark small { color: #222; letter-spacing: 3px; font-size: 11px; }
 .company-lock { color: var(--muted); margin-top: 14px; }
-.starlab-workspace { padding: 24px 0 12px; }
-.starlab-intro { max-width: 800px; margin-bottom: 32px; }
-.starlab-intro h1 { font-size: clamp(33px, 4.5vw, 58px); line-height: 1.12; }
-.starlab-intro > p { color: var(--muted); max-width: 680px; }
-.starlab-stage { border-left: 3px solid var(--mint); padding-left: 16px; }
-.starlab-panel { max-width: 900px; margin: auto; }
-.starlab-panel form { display: flex; flex-direction: column; gap: 15px; }
-.starlab-panel input[type=file] { max-width: 100%; }
-.starlab-panel small { color: var(--muted); }
-.starlab-export { margin: 20px 0; }
-.starlab-export button { background: var(--mint); border: 0; border-radius: 7px; padding: 12px 18px; color: #09271e; cursor: pointer; }
+.starlab-workspace { margin-top: 20px; }
+.starlab-panel { min-width: 0; }
+.starlab-pending { border-top: 1px solid var(--line); padding-top: 21px; margin-top: 26px; }
+.starlab-pending strong { display: block; color: var(--ink); font-size: 12px; margin-bottom: 6px; }
+.starlab-pending span { display: block; font-size: 12px; line-height: 1.8; }
+.starlab-status { margin: -10px 0 22px; padding-left: 11px; border-left: 2px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.7; }
+.starlab-status.is-ready { color: var(--mint); border-color: var(--mint); }
+.starlab-status.is-unavailable { color: #f0d49d; border-color: #80663b; }
+.starlab-format { margin-top: 24px; }
+.starlab-qr-note { display: flex; align-items: flex-start; gap: 11px; color: var(--muted); font-size: 11px; line-height: 1.75; margin: 20px 0 24px; }
+.starlab-qr-note svg { color: var(--mint); flex-shrink: 0; margin-top: 3px; }
+.starlab-qr-note strong { color: var(--ink); font-weight: 600; }
+.starlab-workspace .upload-limits { flex-wrap: wrap; }
 body.company-starlab .corporate-link { display: none; }
 @media (max-width: 720px) {
   .company-cards { grid-template-columns: 1fr; }

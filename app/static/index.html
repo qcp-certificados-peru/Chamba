@@ -138,34 +138,48 @@
       <p class="disclaimer">La firma se incorpora como imagen; no es una firma digital. Cualquier persona con el enlace o el QR puede consultar y descargar el certificado.</p>
     </section>
     </div>
-    <section id="starlab-workspace" class="starlab-workspace" aria-labelledby="starlab-title" hidden>
-      <div class="starlab-intro"><span class="eyebrow">STARLAB · PRIMERA VERSIÓN</span><h1 id="starlab-title">Tu documento de Starlab.<br>Su propio QR.</h1>
-        <p>Conservamos el PDF original y añadimos una hoja de verificación con QR. El archivo se emite en la carpeta independiente de Starlab.</p>
-        <p class="starlab-stage">Los fondos oficiales y la plantilla Excel están pendientes de validación. Mientras tanto puedes cargar el PDF exportado de tu Excel.</p>
-      </div>
-      <section class="panel starlab-panel" aria-labelledby="starlab-form-title">
-        <h2 id="starlab-form-title">Preparar documentos de Starlab</h2>
-        <p id="starlab-status" class="notice" role="status">Comprobando la configuración de Starlab…</p>
+    <section id="starlab-workspace" class="workspace starlab-workspace" aria-labelledby="starlab-title" hidden>
+      <aside class="workspace-intro" aria-labelledby="starlab-title">
+        <span class="eyebrow">TU ESPACIO DE TRABAJO · STARLAB</span>
+        <h2 id="starlab-title">De tu documento<br><span>al PDF de Starlab.</span></h2>
+        <p>Carga tus PDF, revisa los detalles y prepara tus documentos con su propio QR. Conservando el formato y la información de tu archivo.</p>
+        <div class="workflow-note"><span class="workflow-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Tu documento sigue siendo tuyo.</strong><p>Conservamos sus páginas, contenido, firma, encabezados y pie de página.</p></div></div>
+        <p class="starlab-pending"><strong>¿Trabajas desde Excel?</strong><span>Por ahora, expórtalo a PDF y súbelo aquí. La plantilla Excel y los fondos oficiales de Starlab están pendientes de validación.</span></p>
+      </aside>
+      <section class="panel upload-panel starlab-panel" aria-labelledby="starlab-form-title">
+        <div class="panel-heading"><div><span class="eyebrow">01 — NUEVO LOTE</span><h2 id="starlab-form-title">Preparar documentos</h2></div><span class="pill">STARLAB / PDF</span></div>
+        <p class="panel-description">Selecciona tus PDF y prepara el lote en unos pasos. Cada archivo tendrá su enlace de consulta y se guardará en la carpeta de Starlab.</p>
+        <p id="starlab-status" class="starlab-status" role="status">Comprobando la configuración de Starlab…</p>
         <div id="starlab-error" class="notice error" role="alert" hidden></div>
         <form id="starlab-form">
-          <label class="code-label" for="starlab-files">Selecciona tus PDF de Starlab</label>
-          <input id="starlab-files" type="file" accept=".pdf,application/pdf" multiple disabled>
-          <small>Hasta 20 PDF por lote · 15 MB por archivo. Esta primera versión conserva las páginas originales y añade una hoja QR.</small>
-          <label class="code-label" for="starlab-background">Formato y fondo de Starlab</label>
-          <select id="starlab-background" class="code-input">
-            <option value="preserve">Conservar el formato del PDF · provisional</option>
-            <option value="acreditado" disabled>Acreditado · pendiente del fondo oficial de Starlab</option>
-            <option value="no_acreditado" disabled>No acreditado · pendiente del fondo oficial de Starlab</option>
-          </select>
-          <p class="background-hint">Solo se usarán fondos propios de Starlab cuando estén disponibles. El formato que trae tu PDF se conserva.</p>
-          <div id="starlab-file-list" class="file-list"></div>
-          <button id="starlab-submit" class="primary-button" type="submit" disabled>Generar PDF y QR de Starlab →</button>
+          <label id="starlab-dropzone" class="dropzone" for="starlab-files">
+            <input id="starlab-files" class="visually-hidden" type="file" accept=".pdf,application/pdf" multiple aria-label="Seleccionar PDF de Starlab" aria-describedby="starlab-upload-limits starlab-qr-note" disabled>
+            <span class="upload-icon"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M16 21V6m-6 6 6-6 6 6M6 22v5h20v-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <strong>Arrastra tus PDF aquí</strong><span class="dropzone-hint">Tu documento, con el respaldo de Starlab.</span>
+            <span class="select-files">Seleccionar archivos <span aria-hidden="true">＋</span></span>
+            <small>Formato .pdf · Conservamos las páginas originales y añadimos su QR de consulta.</small>
+          </label>
+          <div id="starlab-upload-limits" class="upload-limits"><span>Hasta 20 PDF por lote</span><span>15 MB por archivo · Hasta 99 páginas originales</span></div>
+          <div id="starlab-selection-summary" class="selection-summary" hidden><span id="starlab-file-count" role="status"></span><span>Documentos de Starlab</span></div>
+          <div id="starlab-file-list" class="file-list" aria-live="polite"></div>
+          <div class="starlab-format">
+            <label class="code-label type-label" for="starlab-background">Formato y fondo del documento</label>
+            <select id="starlab-background" class="code-input type-select" aria-describedby="starlab-background-hint">
+              <option value="preserve">Conservar el formato del PDF</option>
+              <option value="acreditado" disabled>Acreditado · pendiente del fondo oficial de Starlab</option>
+              <option value="no_acreditado" disabled>No acreditado · pendiente del fondo oficial de Starlab</option>
+            </select>
+            <p id="starlab-background-hint" class="background-hint">Los fondos acreditado y no acreditado estarán disponibles cuando se validen las plantillas propias de Starlab.</p>
+          </div>
+          <p id="starlab-qr-note" class="starlab-qr-note"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM19 13v3m-6 3h3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span><strong>Un QR para consultar tu documento.</strong> En esta primera versión, se incorpora en una hoja adicional al final del PDF.</span></p>
+          <button id="starlab-submit" class="primary-button" type="submit" disabled>Preparar documentos <span aria-hidden="true">→</span></button>
+          <p class="submit-hint">Un PDF por archivo · Carpeta y enlaces propios de Starlab.</p>
           <p id="starlab-progress" class="progress" role="status" aria-live="polite"></p>
         </form>
-        <section id="starlab-results" class="results" hidden>
-          <div class="results-heading"><h3>Resultados de Starlab</h3><span>Carpeta y enlaces propios</span></div>
+        <section id="starlab-results" class="results" aria-label="Resultados de Starlab" hidden>
+          <div class="results-heading"><h3>Resultados del lote</h3><span>Starlab · Descarga y comparte</span></div>
           <div id="starlab-result-list"></div>
-          <div id="starlab-export" class="starlab-export" hidden><button id="starlab-download-links" type="button">Descargar Excel de enlaces de Starlab</button></div>
+          <div id="starlab-export" class="batch-export" hidden><button id="starlab-download-links" class="export-button" type="button">Descargar Excel de enlaces de Starlab ↓</button></div>
         </section>
       </section>
     </section>
