@@ -138,15 +138,33 @@
       <p class="disclaimer">La firma se incorpora como imagen; no es una firma digital. Cualquier persona con el enlace o el QR puede consultar y descargar el certificado.</p>
     </section>
     </div>
-    <section id="starlab-workspace" class="workspace starlab-workspace" aria-labelledby="starlab-title" hidden>
+    <div id="starlab-workspace" class="starlab-workspace" hidden>
+    <section class="hero" aria-labelledby="starlab-welcome-title">
+      <div class="hero-art" aria-hidden="true"></div>
+      <div class="hero-content">
+        <span class="hero-eyebrow"><span aria-hidden="true"></span>STARLAB PERÚ S.A.C.</span>
+        <h1 id="starlab-welcome-title">Tu certificado.<br><span>El respaldo Starlab.</span></h1>
+        <p class="lead">Prepara tus documentos de Starlab conservando el formato y la firma de tu PDF, con su QR de consulta. Listos para entregar y compartir.</p>
+        <a class="hero-cta" href="#starlab-preparar">Preparar documentos <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      </div>
+      <div class="hero-caption"><span class="caption-line" aria-hidden="true"></span>STARLAB PERÚ S.A.C.<span class="caption-detail">Documentos y consulta por QR</span></div>
+      <span class="hero-index" aria-hidden="true">01 / STARLAB</span>
+    </section>
+    <div class="feature-strip" aria-label="Características de Starlab">
+      <span><svg class="feature-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Documentos PDF</span>
+      <span><svg class="feature-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Tu formato, conservado</span>
+      <span><svg class="feature-mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM19 13v3m-6 3h3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Firma y consulta por QR</span>
+    </div>
+    <div class="workspace">
       <aside class="workspace-intro" aria-labelledby="starlab-title">
         <span class="eyebrow">TU ESPACIO DE TRABAJO · STARLAB</span>
         <h2 id="starlab-title">De tu documento<br><span>al PDF de Starlab.</span></h2>
         <p>Carga tus PDF, revisa los detalles y prepara tus documentos con su propio QR. Conservando el formato y la información de tu archivo.</p>
         <div class="workflow-note"><span class="workflow-icon"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Tu documento sigue siendo tuyo.</strong><p>Conservamos sus páginas, contenido, firma, encabezados y pie de página.</p></div></div>
         <p class="starlab-pending"><strong>¿Trabajas desde Excel?</strong><span>Por ahora, expórtalo a PDF y súbelo aquí. La plantilla Excel y los fondos oficiales de Starlab están pendientes de validación.</span></p>
+        <a class="text-link" href="#starlab-guia">Conoce el proceso <span aria-hidden="true">↓</span></a>
       </aside>
-      <section class="panel upload-panel starlab-panel" aria-labelledby="starlab-form-title">
+      <section id="starlab-preparar" class="panel upload-panel starlab-panel" aria-labelledby="starlab-form-title">
         <div class="panel-heading"><div><span class="eyebrow">01 — NUEVO LOTE</span><h2 id="starlab-form-title">Preparar documentos</h2></div><span class="pill">STARLAB / PDF</span></div>
         <p class="panel-description">Selecciona tus PDF y prepara el lote en unos pasos. Cada archivo tendrá su enlace de consulta y se guardará en la carpeta de Starlab.</p>
         <p id="starlab-status" class="starlab-status" role="status">Comprobando la configuración de Starlab…</p>
@@ -182,7 +200,17 @@
           <div id="starlab-export" class="batch-export" hidden><button id="starlab-download-links" class="export-button" type="button">Descargar Excel de enlaces de Starlab ↓</button></div>
         </section>
       </section>
+    </div>
+    <section id="starlab-guia" class="guide" aria-labelledby="starlab-guide-title">
+      <div class="guide-heading"><div><span class="eyebrow">ASÍ DE SIMPLE</span><h2 id="starlab-guide-title">De tu archivo a su próximo destino.</h2></div><span>Tres pasos. Un mismo flujo.</span></div>
+      <ol class="steps">
+        <li><span class="step-number">01</span><div><h3>Selecciona tus archivos</h3><p>Carga uno o varios PDF de Starlab. Si trabajas desde Excel, expórtalo primero a PDF. La plantilla Excel propia está pendiente de validación.</p></div></li>
+        <li><span class="step-number">02</span><div><h3>Conserva tu formato</h3><p>Conservamos las páginas, contenido y firma de tu PDF. En esta primera versión, el QR se añade en una hoja al final. Los fondos acreditado y no acreditado están pendientes de las plantillas oficiales de Starlab.</p></div></li>
+        <li><span class="step-number">03</span><div><h3>Descarga y comparte</h3><p>Obtén un PDF por archivo y el Excel de sus enlaces. Los documentos se guardan en la carpeta propia de Starlab y sus QR abren el visor de Google Drive.</p></div></li>
+      </ol>
+      <p class="disclaimer">Los PDF conservan la firma que ya contienen. Cualquier persona con el enlace o el QR puede consultar y descargar el documento.</p>
     </section>
+    </div>
   </main>
   <footer class="site-footer">
     <div><strong id="active-company-footer">Quality Control Perú S.A.C.</strong><span>Portal de documentos · Quality / Starlab</span></div>

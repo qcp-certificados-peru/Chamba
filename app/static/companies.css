@@ -21,7 +21,6 @@
 .starlab-wordmark strong { font: 36px Georgia, serif; color: #155523; }
 .starlab-wordmark small { color: #222; letter-spacing: 3px; font-size: 11px; }
 .company-lock { color: var(--muted); margin-top: 14px; }
-.starlab-workspace { margin-top: 20px; }
 .starlab-panel { min-width: 0; }
 .starlab-pending { border-top: 1px solid var(--line); padding-top: 21px; margin-top: 26px; }
 .starlab-pending strong { display: block; color: var(--ink); font-size: 12px; margin-bottom: 6px; }
