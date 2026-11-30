@@ -435,6 +435,9 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
             result['uploadToken'] = token
         return result
 
+    from app.starlab_api import register_starlab
+    register_starlab(app, store, origin, read_upload)
+
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
 

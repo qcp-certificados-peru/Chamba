@@ -1,0 +1,190 @@
+(() => {
+  "use strict";
+  const byId = id => document.getElementById(id);
+  const quality = byId("quality-workspace");
+  const starlab = byId("starlab-workspace");
+  if (!quality || !starlab) return;
+  const buttons = { quality: byId("select-quality"), starlab: byId("select-starlab") };
+  let selected = "quality";
+  let files = [];
+  let busy = false;
+  let ready = false;
+  let configurationLoaded = false;
+  let positions = new WeakMap();
+  let nextPosition = 0;
+  const links = new Map();
+
+  function locked() {
+    return busy || files.length > 0 || byId("file-list").children.length > 0;
+  }
+  function updateLock() {
+    const value = locked();
+    for (const button of Object.values(buttons)) button.disabled = value;
+    byId("company-lock").hidden = !value;
+  }
+  function message(text) {
+    byId("starlab-error").textContent = text;
+    byId("starlab-error").hidden = !text;
+  }
+  function render() {
+    byId("starlab-file-list").replaceChildren();
+    for (const [index, file] of files.entries()) {
+      const row = document.createElement("div");
+      row.className = "file-row";
+      const name = document.createElement("span");
+      name.textContent = file.name;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.textContent = "Quitar";
+      remove.disabled = busy;
+      remove.addEventListener("click", () => { files.splice(index, 1); render(); });
+      row.append(name, remove);
+      byId("starlab-file-list").append(row);
+    }
+    byId("starlab-submit").disabled = busy || !ready || files.length === 0;
+    byId("starlab-files").disabled = busy || !ready;
+    byId("starlab-download-links").disabled = busy;
+    byId("starlab-export").hidden = links.size === 0;
+    updateLock();
+  }
+  async function loadConfiguration() {
+    if (configurationLoaded) return;
+    try {
+      const response = await fetch("/api/starlab/config", { cache: "no-store" });
+      if (!response.ok) throw new Error("No se pudo comprobar Starlab.");
+      const config = await response.json();
+      ready = config.ready === true;
+      configurationLoaded = true;
+      byId("starlab-status").textContent = ready
+        ? (config.backend === "local" ? "Modo de prueba local de Starlab. Los archivos se mantienen separados de Quality."
+          : "Starlab tiene su carpeta de emisión propia. El PDF y su QR se guardarán allí.")
+        : "Starlab está en preparación: falta configurar su carpeta de emisión. Puedes continuar trabajando con Quality.";
+    } catch (error) {
+      byId("starlab-status").textContent = error.message;
+    }
+    render();
+  }
+  async function choose(company) {
+    if (company !== selected && locked()) return;
+    selected = company;
+    quality.hidden = company !== "quality";
+    starlab.hidden = company !== "starlab";
+    document.body.classList.toggle("company-starlab", company === "starlab");
+    for (const [name, button] of Object.entries(buttons)) {
+      button.setAttribute("aria-pressed", String(name === company));
+      button.classList.toggle("is-selected", name === company);
+    }
+    byId("active-company-footer").textContent = company === "quality"
+      ? "Quality Control Perú S.A.C." : "Starlab Perú S.A.C.";
+    if (company === "starlab") await loadConfiguration();
+  }
+  buttons.quality.addEventListener("click", () => choose("quality"));
+  buttons.starlab.addEventListener("click", () => choose("starlab"));
+  new MutationObserver(updateLock).observe(byId("file-list"), { childList: true, subtree: true });
+  for (const anchor of document.querySelectorAll('a[href="#preparar"], a[href="#guia"]')) {
+    anchor.addEventListener("click", event => {
+      if (selected !== "starlab") return;
+      event.preventDefault();
+      starlab.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  byId("starlab-files").addEventListener("change", event => {
+    if (busy || !ready) return;
+    const errors = [];
+    for (const file of event.target.files) {
+      if (!/\.pdf$/i.test(file.name)) { errors.push("Starlab admite PDF en esta primera versión; el Excel está en validación."); continue; }
+      if (file.size > 15 * 1024 * 1024) { errors.push(file.name + ": supera los 15 MB."); continue; }
+      if (files.length >= 20) { errors.push("El lote de Starlab admite hasta 20 PDF."); break; }
+      if (!files.some(old => old.name === file.name && old.size === file.size && old.lastModified === file.lastModified)) files.push(file);
+    }
+    event.target.value = "";
+    message(errors.join(" "));
+    render();
+  });
+
+  function resultCard(file, result, error) {
+    const card = document.createElement("article");
+    card.className = "result-card" + (error ? " failed" : "");
+    const title = document.createElement("strong");
+    title.textContent = "STARLAB · " + file.name;
+    const detail = document.createElement("p");
+    detail.textContent = error || "PDF emitido para Starlab. Formato original conservado y hoja QR adicional.";
+    card.append(title, detail);
+    if (result) {
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      for (const [label, href] of [["Descargar PDF", result.downloadUrl], ["Abrir PDF emitido", result.driveUrl || result.verificationUrl]]) {
+        const link = document.createElement("a");
+        link.textContent = label;
+        link.href = href;
+        if (label !== "Descargar PDF") { link.target = "_blank"; link.rel = "noopener"; }
+        actions.append(link);
+      }
+      card.append(actions);
+    }
+    byId("starlab-result-list").append(card);
+  }
+
+  byId("starlab-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !ready || !files.length) return;
+    const retry = files.some(file => positions.has(file));
+    if (!retry) {
+      positions = new WeakMap();
+      nextPosition = 0;
+      links.clear();
+      byId("starlab-result-list").replaceChildren();
+    } else byId("starlab-result-list").querySelectorAll(".failed").forEach(card => card.remove());
+    for (const file of files) if (!positions.has(file)) positions.set(file, nextPosition++);
+    busy = true;
+    message("");
+    render();
+    byId("starlab-results").hidden = false;
+    const batch = [...files], failed = [];
+    let completed = 0;
+    try {
+      for (const [index, file] of batch.entries()) {
+        byId("starlab-progress").textContent = "Preparando Starlab " + (index + 1) + " de " + batch.length + ": " + file.name;
+        const form = new FormData();
+        form.append("pdf", file);
+        form.append("fondo", "preserve");
+        try {
+          const response = await fetch("/api/starlab/documents", { method: "POST", body: form });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.detail || "No se pudo emitir el PDF de Starlab.");
+          resultCard(file, result);
+          if (window.QCPLinksExcel?.isDriveLink(result.driveUrl)) {
+            links.set(positions.get(file), { filename: result.filename, driveUrl: result.driveUrl });
+          }
+          completed++;
+        } catch (error) {
+          failed.push(file);
+          resultCard(file, null, error.message);
+        }
+      }
+    } finally {
+      files = failed;
+      busy = false;
+      byId("starlab-progress").textContent = completed + " de " + batch.length + " documentos de Starlab preparados."
+        + (failed.length ? " Puedes reintentar los pendientes." : "");
+      render();
+    }
+  });
+  byId("starlab-download-links").addEventListener("click", () => {
+    if (busy || !links.size) return;
+    try {
+      const rows = [...links].sort(([a], [b]) => a - b).map(([, row]) => row);
+      const url = URL.createObjectURL(window.QCPLinksExcel.create(rows));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "Enlaces_Starlab.xlsx";
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch { message("No se pudo crear el Excel de enlaces de Starlab."); }
+  });
+  render();
+})();

@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Portal de Quality Control Perú S.A.C. para preparar certificados desde Excel o añadir fondo y QR a tus PDF.">
-  <title>Quality Control Perú · Portal de certificados</title>
+  <title>Quality y Starlab · Portal de documentos</title>
   <link rel="icon" href="/static/qcp-emblem.png" type="image/png">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/companies.css">
   <script src="/static/links-excel.js" defer></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/companies.js" defer></script>
 </head>
 <body class="portal-home">
   <a class="skip-link" href="#preparar">Ir a la carga de archivos</a>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="/" aria-label="Quality Control Perú S.A.C. · Inicio">
+      <div class="portal-brands"><a class="brand" href="/" aria-label="Quality Control Perú S.A.C. · Inicio">
         <span class="brand-symbol" aria-hidden="true"></span>
         <span class="brand-name">Quality Control <span>Perú S.A.C.</span><span class="brand-sub">Laboratorio de calibración</span></span>
-      </a>
+      </a><a class="starlab-header-mark" href="#empresas" aria-label="Starlab Perú S.A.C."><strong>STARLAB <span aria-hidden="true">★</span></strong><small>PERU S.A.C.</small></a></div>
       <nav class="header-nav" aria-label="Navegación principal">
         <a class="nav-active" href="#preparar">Preparar certificados</a>
         <a href="#guia">Cómo funciona</a><a class="corporate-link" href="https://qcp.com.pe/" target="_blank" rel="noopener">Web de QCP <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></a>
@@ -26,6 +28,23 @@
     </div>
   </header>
   <main class="layout">
+    <section id="empresas" class="company-picker" aria-labelledby="company-title">
+      <div class="company-picker-heading"><span class="eyebrow">UN PORTAL · DOS EMPRESAS</span><h2 id="company-title">¿Para qué empresa vas a trabajar?</h2><p>Cada empresa conserva sus documentos, configuración y carpeta de emisión.</p></div>
+      <div class="company-cards" role="group" aria-label="Seleccionar empresa">
+        <button id="select-quality" class="company-card is-selected" type="button" aria-pressed="true">
+          <span class="company-card-brand"><img src="/static/qcp-emblem.png" width="60" height="60" alt=""><span><strong>Quality</strong><small>Quality Control Perú S.A.C.</small></span></span>
+          <span>Excel y PDF · Certificados y fondos de Quality</span>
+          <span class="company-card-action">Trabajar con Quality →</span>
+        </button>
+        <button id="select-starlab" class="company-card" type="button" aria-pressed="false">
+          <span class="starlab-wordmark"><strong>STARLAB <span aria-hidden="true">★</span></strong><small>STARLAB PERU S.A.C.</small></span>
+          <span>Primera versión · PDF con QR en su carpeta propia</span>
+          <span class="company-card-action">Trabajar con Starlab →</span>
+        </button>
+      </div>
+      <p id="company-lock" class="company-lock" role="status" hidden>Termina o retira los archivos del lote antes de cambiar de empresa.</p>
+    </section>
+    <div id="quality-workspace">
     <section class="hero" aria-labelledby="welcome-title">
       <div class="hero-art" aria-hidden="true"></div>
       <div class="hero-content">
@@ -118,9 +137,41 @@
       </ol>
       <p class="disclaimer">La firma se incorpora como imagen; no es una firma digital. Cualquier persona con el enlace o el QR puede consultar y descargar el certificado.</p>
     </section>
+    </div>
+    <section id="starlab-workspace" class="starlab-workspace" aria-labelledby="starlab-title" hidden>
+      <div class="starlab-intro"><span class="eyebrow">STARLAB · PRIMERA VERSIÓN</span><h1 id="starlab-title">Tu documento de Starlab.<br>Su propio QR.</h1>
+        <p>Conservamos el PDF original y añadimos una hoja de verificación con QR. El archivo se emite en la carpeta independiente de Starlab.</p>
+        <p class="starlab-stage">Los fondos oficiales y la plantilla Excel están pendientes de validación. Mientras tanto puedes cargar el PDF exportado de tu Excel.</p>
+      </div>
+      <section class="panel starlab-panel" aria-labelledby="starlab-form-title">
+        <h2 id="starlab-form-title">Preparar documentos de Starlab</h2>
+        <p id="starlab-status" class="notice" role="status">Comprobando la configuración de Starlab…</p>
+        <div id="starlab-error" class="notice error" role="alert" hidden></div>
+        <form id="starlab-form">
+          <label class="code-label" for="starlab-files">Selecciona tus PDF de Starlab</label>
+          <input id="starlab-files" type="file" accept=".pdf,application/pdf" multiple disabled>
+          <small>Hasta 20 PDF por lote · 15 MB por archivo. Esta primera versión conserva las páginas originales y añade una hoja QR.</small>
+          <label class="code-label" for="starlab-background">Formato y fondo de Starlab</label>
+          <select id="starlab-background" class="code-input">
+            <option value="preserve">Conservar el formato del PDF · provisional</option>
+            <option value="acreditado" disabled>Acreditado · pendiente del fondo oficial de Starlab</option>
+            <option value="no_acreditado" disabled>No acreditado · pendiente del fondo oficial de Starlab</option>
+          </select>
+          <p class="background-hint">Solo se usarán fondos propios de Starlab cuando estén disponibles. El formato que trae tu PDF se conserva.</p>
+          <div id="starlab-file-list" class="file-list"></div>
+          <button id="starlab-submit" class="primary-button" type="submit" disabled>Generar PDF y QR de Starlab →</button>
+          <p id="starlab-progress" class="progress" role="status" aria-live="polite"></p>
+        </form>
+        <section id="starlab-results" class="results" hidden>
+          <div class="results-heading"><h3>Resultados de Starlab</h3><span>Carpeta y enlaces propios</span></div>
+          <div id="starlab-result-list"></div>
+          <div id="starlab-export" class="starlab-export" hidden><button id="starlab-download-links" type="button">Descargar Excel de enlaces de Starlab</button></div>
+        </section>
+      </section>
+    </section>
   </main>
   <footer class="site-footer">
-    <div><strong>Quality Control Perú S.A.C.</strong><span>Portal de certificados</span></div>
+    <div><strong id="active-company-footer">Quality Control Perú S.A.C.</strong><span>Portal de documentos · Quality / Starlab</span></div>
     <nav aria-label="Información del servicio"><a href="/privacidad">Privacidad</a><a href="/condiciones">Condiciones de uso</a></nav>
     <span>Excel · Firma · Consulta por QR</span>
     <p class="creator-credit"><span>Creado por Franco Bellido Rupa</span><span aria-hidden="true">·</span><a href="mailto:franco.bellido@pucp.edu.pe">franco.bellido@pucp.edu.pe</a></p>
