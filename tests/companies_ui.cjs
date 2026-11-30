@@ -14,7 +14,13 @@ class Element {
     this.hidden = false;
     this.disabled = false;
     this.className = "";
-    this.classList = { toggle() {} };
+    const classes = new Set();
+    this.classList = {
+      add(name) { classes.add(name); },
+      remove(name) { classes.delete(name); },
+      contains(name) { return classes.has(name); },
+      toggle(name, value) { if (value) classes.add(name); else classes.delete(name); },
+    };
   }
   append(...nodes) {
     for (const node of nodes) { node.parent = this; this.children.push(node); }
@@ -22,7 +28,7 @@ class Element {
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   setAttribute(key, value) { this[key] = value; }
   addEventListener(name, callback) { this.listeners.set(name, callback); }
-  async fire(name) { return this.listeners.get(name)?.({ target: this, preventDefault() {} }); }
+  async fire(name, extra = {}) { return this.listeners.get(name)?.({ target: this, preventDefault() {}, ...extra }); }
   remove() {
     if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this);
   }
@@ -37,7 +43,7 @@ function walk(root) { return root.children.flatMap(child => [child, ...walk(chil
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, "../app/static/companies.js"), "utf8");
 
-async function scenario(ready) {
+async function scenario(ready, dropped = false) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -105,6 +111,11 @@ async function scenario(ready) {
   assert.equal(get("starlab-submit").disabled, true);
   assert.equal(requests.length, 1);
   if (!ready) {
+    await get("starlab-dropzone").fire("drop", { dataTransfer: {
+      files: [new File(["%PDF-synthetic"], "starlab-synthetic.pdf")],
+    } });
+    assert.equal(get("starlab-file-list").children.length, 0);
+    assert.equal(get("starlab-status").classList.contains("is-unavailable"), true);
     await get("starlab-form").fire("submit");
     assert.equal(requests.length, 1, "Unconfigured Starlab cannot emit to the Quality folder");
     await get("select-quality").fire("click");
@@ -118,8 +129,26 @@ async function scenario(ready) {
   await get("starlab-files").fire("change");
   assert.match(get("starlab-error").textContent, /Excel/);
   assert.equal(get("starlab-submit").disabled, true);
-  get("starlab-files").files = [new File(["%PDF-synthetic"], "starlab-synthetic.pdf")];
-  await get("starlab-files").fire("change");
+  const pdf = new File(["%PDF-synthetic"], "starlab-synthetic.pdf");
+  if (dropped) {
+    const zone = get("starlab-dropzone");
+    await zone.fire("dragenter");
+    await zone.fire("dragenter");
+    await zone.fire("dragleave");
+    assert.equal(zone.classList.contains("dragover"), true, "Nested children must not flicker");
+    await zone.fire("dragleave");
+    assert.equal(zone.classList.contains("dragover"), false);
+    await zone.fire("dragenter");
+    await zone.fire("drop", { dataTransfer: { files: [pdf] } });
+    assert.equal(zone.classList.contains("dragover"), false);
+    await zone.fire("drop", { dataTransfer: { files: [pdf] } });
+    assert.equal(get("starlab-file-list").children.length, 1, "Dropping twice must not duplicate the PDF");
+  } else {
+    get("starlab-files").files = [pdf];
+    await get("starlab-files").fire("change");
+  }
+  assert.equal(get("starlab-selection-summary").hidden, false);
+  assert.equal(get("starlab-file-count").textContent, "1 archivo seleccionado");
   assert.equal(get("starlab-submit").disabled, false);
   assert.equal(get("select-quality").disabled, true);
   await get("select-quality").fire("click");
@@ -128,10 +157,15 @@ async function scenario(ready) {
   for (let i = 0; i < 4; i++) await tick();
   assert.equal(get("select-quality").disabled, true, "Keep company fixed while emission runs");
   assert.equal(get("starlab-files").disabled, true);
+  await get("starlab-dropzone").fire("drop", { dataTransfer: {
+    files: [new File(["%PDF-synthetic"], "must-not-enter-while-busy.pdf")],
+  } });
+  assert.equal(get("starlab-file-list").children.length, 1);
   finishUpload();
   await submission;
   assert.equal(get("select-quality").disabled, false);
   assert.equal(get("starlab-file-list").children.length, 0);
+  assert.equal(get("starlab-selection-summary").hidden, true);
   assert.equal(get("starlab-result-list").children.length, 1);
   assert.match(get("starlab-result-list").children[0].children[0].textContent, /^STARLAB/);
   assert.equal(get("result-list").children[0], qualityResult);
@@ -150,6 +184,7 @@ async function scenario(ready) {
 
 (async () => {
   await scenario(true);
+  await scenario(true, true);
   await scenario(false);
-  console.log("Company isolation: default Quality, queue locking, Starlab emission, export and setup failure passed");
+  console.log("Company isolation: selection and drag-and-drop upload, nested drag events, duplicate protection, busy guard, export and setup failure passed");
 })().catch(error => { console.error(error); process.exitCode = 1; });
