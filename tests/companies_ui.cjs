@@ -27,6 +27,7 @@ class Element {
   }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   setAttribute(key, value) { this[key] = value; }
+  getAttribute(key) { return this[key]; }
   addEventListener(name, callback) { this.listeners.set(name, callback); }
   async fire(name, extra = {}) { return this.listeners.get(name)?.({ target: this, preventDefault() {}, ...extra }); }
   remove() {
@@ -36,7 +37,7 @@ class Element {
     return walk(this).filter(node => selector.startsWith(".")
       && node.className.split(" ").includes(selector.slice(1)));
   }
-  scrollIntoView() {}
+  scrollIntoView() { this.scrollCount = (this.scrollCount || 0) + 1; }
   click() {}
 }
 function walk(root) { return root.children.flatMap(child => [child, ...walk(child)]); }
@@ -50,11 +51,14 @@ async function scenario(ready, dropped = false) {
     return elements.get(id);
   };
   const requests = [], exports = [];
+  const prepareLink = new Element("a"), guideLink = new Element("a");
+  prepareLink.setAttribute("href", "#preparar");
+  guideLink.setAttribute("href", "#guia");
   let notifyQuality, finishUpload;
   const context = {
     document: {
       getElementById: get, createElement: tag => new Element(tag),
-      querySelectorAll: () => [], body: new Element("body"),
+      querySelectorAll: () => [prepareLink, guideLink], body: new Element("body"),
     },
     MutationObserver: class {
       constructor(callback) { notifyQuality = callback; }
@@ -92,6 +96,9 @@ async function scenario(ready, dropped = false) {
   get("result-list").append(qualityResult);
   vm.runInNewContext(source, context, { filename: "companies.js" });
 
+  let qualityNavigationPrevented = false;
+  await prepareLink.fire("click", { preventDefault() { qualityNavigationPrevented = true; } });
+  assert.equal(qualityNavigationPrevented, false, "Quality navigation must retain its original target");
   assert.equal(requests.length, 0, "Default Quality must make no Starlab network request");
   assert.equal(get("quality-workspace").hidden, false);
   const pendingQualityFile = new Element();
@@ -107,6 +114,10 @@ async function scenario(ready, dropped = false) {
   assert.equal(get("quality-workspace").hidden, true);
   assert.equal(get("starlab-workspace").hidden, false);
   assert.equal(get("active-company-footer").textContent, "Starlab Perú S.A.C.");
+  await prepareLink.fire("click");
+  await guideLink.fire("click");
+  assert.equal(get("starlab-preparar").scrollCount, 1, "Preparation must scroll past the new hero to Starlab's form");
+  assert.equal(get("starlab-guia").scrollCount, 1, "Guide navigation must open Starlab's own instructions");
   assert.equal(get("starlab-files").disabled, !ready);
   assert.equal(get("starlab-submit").disabled, true);
   assert.equal(requests.length, 1);

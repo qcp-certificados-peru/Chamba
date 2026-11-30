@@ -96,7 +96,8 @@
     anchor.addEventListener("click", event => {
       if (selected !== "starlab") return;
       event.preventDefault();
-      starlab.scrollIntoView({ behavior: "smooth", block: "start" });
+      const target = anchor.getAttribute("href") === "#guia" ? "starlab-guia" : "starlab-preparar";
+      byId(target).scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }
 
