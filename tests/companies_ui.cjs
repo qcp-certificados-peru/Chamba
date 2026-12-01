@@ -44,7 +44,7 @@ function walk(root) { return root.children.flatMap(child => [child, ...walk(chil
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, "../app/static/companies.js"), "utf8");
 
-async function scenario(ready, { dropped = false, excel = false } = {}) {
+async function scenario(ready, { dropped = false, excel = false, retryUpload = false } = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -57,7 +57,8 @@ async function scenario(ready, { dropped = false, excel = false } = {}) {
   const prepareLink = new Element("a"), guideLink = new Element("a");
   prepareLink.setAttribute("href", "#preparar");
   guideLink.setAttribute("href", "#guia");
-  let notifyQuality, finishUpload;
+  let notifyQuality, finishUpload, timer;
+  let now = 1000;
   const context = {
     document: {
       getElementById: get, createElement: tag => new Element(tag),
@@ -71,7 +72,17 @@ async function scenario(ready, { dropped = false, excel = false } = {}) {
       isDriveLink: value => typeof value === "string" && value.startsWith("https://drive.google.com/file/d/"),
       create(rows) { exports.push(rows); return new Blob(["synthetic links"]); },
     } },
-    FormData, Date, Map, WeakMap,
+    FormData, Date: { now: () => now }, Map, WeakMap,
+    setInterval: (callback, delay) => {
+      assert.equal(delay, 1000);
+      assert.equal(timer, undefined, "There must be only one active timer");
+      timer = callback;
+      return callback;
+    },
+    clearInterval: interval => {
+      assert.equal(interval, timer);
+      timer = undefined;
+    },
     setTimeout: callback => { callback(); return 1; },
     URL: { createObjectURL: () => "blob:synthetic", revokeObjectURL() {} },
     fetch: async (url, options) => {
@@ -86,7 +97,8 @@ async function scenario(ready, { dropped = false, excel = false } = {}) {
       assert.equal(options.body.get("fondo"), background);
       assert.equal(options.body.get(excel ? "excel" : "pdf").name, filename);
       assert.equal(options.body.get(excel ? "pdf" : "excel"), null);
-      await new Promise(resolve => { finishUpload = resolve; });
+      const uploadFailed = await new Promise(resolve => { finishUpload = resolve; });
+      if (uploadFailed) return new Response(JSON.stringify({ detail: "Error de prueba" }), { status: 422 });
       return new Response(JSON.stringify({
         company: "starlab", filename: published,
         downloadUrl: "/api/starlab/documents/synthetic/download",
@@ -172,7 +184,7 @@ async function scenario(ready, { dropped = false, excel = false } = {}) {
   assert.equal(get("select-quality").disabled, true);
   await get("select-quality").fire("click");
   assert.equal(get("quality-workspace").hidden, true);
-  const submission = get("starlab-form").fire("submit");
+  let submission = get("starlab-form").fire("submit");
   for (let i = 0; i < 4; i++) await tick();
   assert.equal(get("select-quality").disabled, true, "Keep company fixed while emission runs");
   assert.equal(get("starlab-files").disabled, true);
@@ -181,8 +193,30 @@ async function scenario(ready, { dropped = false, excel = false } = {}) {
     files: [new File(["%PDF-synthetic"], "must-not-enter-while-busy.pdf")],
   } });
   assert.equal(get("starlab-file-list").children.length, 1);
+  const progress = get("starlab-progress");
+  const initialProgress = `Preparando Starlab 1 de 1: ${filename}`;
+  assert.equal(progress.textContent, initialProgress);
+  now += 3000;
+  timer();
+  assert.equal(progress.textContent, initialProgress + " · 3 s");
+  now += 27000;
+  timer();
+  assert.match(progress.textContent, /30 s · En proceso o esperando turno/);
+  if (retryUpload) {
+    finishUpload(true);
+    await submission;
+    assert.equal(timer, undefined, "An error must stop the timer");
+    assert.match(progress.textContent, /Puedes reintentar/);
+    submission = get("starlab-form").fire("submit");
+    assert.equal(progress.textContent, initialProgress, "The timer starts over on retry");
+    now += 1000;
+    timer();
+    assert.equal(progress.textContent, initialProgress + " · 1 s");
+  }
   finishUpload();
   await submission;
+  assert.equal(timer, undefined, "A successful upload must stop the timer");
+  assert.equal(progress.textContent, "1 de 1 documentos de Starlab preparados.");
   assert.equal(get("select-quality").disabled, false);
   assert.equal(get("starlab-file-list").children.length, 0);
   assert.equal(get("starlab-selection-summary").hidden, true);
@@ -205,7 +239,7 @@ async function scenario(ready, { dropped = false, excel = false } = {}) {
 (async () => {
   await scenario(true);
   await scenario(true, { dropped: true });
-  await scenario(true, { excel: true });
+  await scenario(true, { excel: true, retryUpload: true });
   await scenario(false);
   console.log("Company isolation: selection and drag-and-drop upload, nested drag events, duplicate protection, busy guard, export and setup failure passed");
 })().catch(error => { console.error(error); process.exitCode = 1; });

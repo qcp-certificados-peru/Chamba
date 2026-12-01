@@ -186,13 +186,22 @@
     byId("starlab-results").hidden = false;
     const batch = [...files], failed = [];
     const background = byId("starlab-background").value;
+    const progress = byId("starlab-progress");
     let completed = 0;
     try {
       for (const [index, file] of batch.entries()) {
-        byId("starlab-progress").textContent = "Preparando Starlab " + (index + 1) + " de " + batch.length + ": " + file.name;
         const form = new FormData();
         form.append(/\.pdf$/i.test(file.name) ? "pdf" : "excel", file);
         form.append("fondo", background);
+        const started = Date.now();
+        const updateProgress = () => {
+          const seconds = Math.floor((Date.now() - started) / 1000);
+          const elapsed = seconds > 0 ? ` · ${seconds} s` : "";
+          const waiting = seconds >= 30 ? " · En proceso o esperando turno. Mantén esta pestaña abierta." : "";
+          progress.textContent = `Preparando Starlab ${index + 1} de ${batch.length}: ${file.name}${elapsed}${waiting}`;
+        };
+        updateProgress();
+        const timer = setInterval(updateProgress, 1000);
         try {
           const response = await fetch("/api/starlab/documents", { method: "POST", body: form });
           const result = await response.json();
@@ -205,12 +214,14 @@
         } catch (error) {
           failed.push(file);
           resultCard(file, null, error.message);
+        } finally {
+          clearInterval(timer);
         }
       }
     } finally {
       files = failed;
       busy = false;
-      byId("starlab-progress").textContent = completed + " de " + batch.length + " documentos de Starlab preparados."
+      progress.textContent = completed + " de " + batch.length + " documentos de Starlab preparados."
         + (failed.length ? " Puedes reintentar los pendientes." : "");
       render();
     }
