@@ -113,21 +113,22 @@ def test_starlab_local_storage_is_separate_and_quality_stays_unchanged(tmp_path)
         assert client.get(quality["downloadUrl"]).status_code == 200
 
 
-@pytest.mark.parametrize("background", ["acreditado", "no_acreditado"])
+@pytest.mark.parametrize("background", ["accredited", "acreditado", "no_acreditado"])
 def test_starlab_cannot_fall_back_to_quality_backgrounds(monkeypatch, background):
     drive = configured_drive(monkeypatch)
     with TestClient(create_app(certificate_storage=drive.storage())) as client:
         config = client.get("/api/starlab/config").json()
-        assert config["officialBackgroundsAvailable"] is False
+        assert {option["value"]: option["available"] for option in config["backgroundOptions"]} == {
+            "accredited": False, "non-accredited": True}
         assert issue_starlab(client, fondo=background).status_code == 422
     assert drive.token_requests == 0 and drive.writes == []
 
 
-def test_starlab_excel_is_explicitly_pending_instead_of_using_quality_converter(monkeypatch):
+def test_starlab_rejects_invalid_excel_before_using_drive(monkeypatch):
     drive = configured_drive(monkeypatch)
     with TestClient(create_app(certificate_storage=drive.storage())) as client:
-        assert client.get("/api/starlab/config").json()["excelEnabled"] is False
-        response = issue_starlab(client, filename="synthetic.xlsx")
+        assert client.get("/api/starlab/config").json()["inputFormats"] == ["pdf", "xlsx", "xlsm"]
+        response = client.post("/api/starlab/documents", files={"excel": ("synthetic.xlsx", b"not an excel")})
         assert response.status_code == 422 and "Excel" in response.json()["detail"]
     assert drive.token_requests == 0 and drive.writes == []
 

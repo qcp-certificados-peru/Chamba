@@ -234,7 +234,8 @@ def _number_formats(data: bytes) -> bytes:
 
 def _prepare_workbook(data: bytes, replace_signature: bool,
                       letterhead: Letterhead | None = None, headers: tuple | None = None,
-                      layout: ExcelLayout | None = None) -> tuple[bytes, bytes | None, str, bool, list[str]]:
+                      layout: ExcelLayout | None = None, *,
+                      starlab: bool = False) -> tuple[bytes, bytes | None, str, bool, list[str]]:
     parts = _read_parts(data)
     layout = layout or _layout(parts)
     if layout.preserve_format:
@@ -269,7 +270,8 @@ def _prepare_workbook(data: bytes, replace_signature: bool,
     if sheet.find("s:oleObjects", NS) is not None:
         raise CertificateError(f"La hoja {layout.sheet_name} contiene objetos incrustados. Convierte esos objetos en imágenes en una copia del Excel.")
     headers = header_pictures(data, layout) if headers is None else headers
-    take_format_footers(sheet)
+    if not starlab:
+        take_format_footers(sheet)
     # Page-sized stationery is placed once, behind the content, after export.
     # Calc must not scale, crop or expand its header while printing the cells.
     header = sheet.find("s:headerFooter", NS)
@@ -399,6 +401,13 @@ def _prepare_workbook(data: bytes, replace_signature: bool,
     # The original zero-margin QCP background needs the existing footer offset.
     # Other headers/footers keep their native styles, alignment and page variants.
     margins = sheet.find("s:pageMargins", NS)
+    # Calc clips the native footer when the Excel sheet's bottom and footer
+    # margins are both zero. Reserve the footer strip in the print copy only.
+    if (starlab and footer_element is not None and (footer_element.text or "").strip()
+            and margins is not None and float(margins.get("bottom", "0")) == 0
+            and float(margins.get("footer", "0")) == 0):
+        margins.set("bottom", "0.12")
+        margins.set("footer", "0.04")
     zero_margin_background = background and margins is not None and all(
         float(margins.get(k, "0")) == 0 for k in ("left", "right", "top", "bottom"))
     if footer_element is not None and zero_margin_background and "&G" not in (footer_element.text or ""):
@@ -445,10 +454,13 @@ def _prepare_workbook(data: bytes, replace_signature: bool,
                 del setup.attrib[key]
     styles = xml(parts['xl/styles.xml'])
     fitted_scripts = preserve_cell_scripts(sheet,styles,strings,cell_value,printed,rich_strings=rich_strings)
-    fitted_overflow = fit_overflow_labels(sheet,styles,strings,cell_value,printed,drawing_ranges=heading_ranges)
-    wrap_table_lines(sheet,styles,strings,cell_value,printed)
-    fitted_fonts = fit_table_fonts(sheet,styles,strings,cell_value,printed)
-    fitted_headings = fit_table_headings(sheet,styles,strings,cell_value,printed,drawing_ranges=heading_ranges)
+    if starlab:
+        fitted_overflow, fitted_fonts, fitted_headings = False, False, []
+    else:
+        fitted_overflow = fit_overflow_labels(sheet,styles,strings,cell_value,printed,drawing_ranges=heading_ranges)
+        wrap_table_lines(sheet,styles,strings,cell_value,printed)
+        fitted_fonts = fit_table_fonts(sheet,styles,strings,cell_value,printed)
+        fitted_headings = fit_table_headings(sheet,styles,strings,cell_value,printed,drawing_ranges=heading_ranges)
     parts['xl/styles.xml'] = ET.tostring(styles,encoding='utf-8',xml_declaration=True)
     warnings = []
     if fitted_scripts:
@@ -470,7 +482,7 @@ def _prepare_workbook(data: bytes, replace_signature: bool,
     drawing = sheet.find("s:drawing", NS)
     if drawing is not None:
         drawing_rel = next((rel for rel in sheet_rels if rel.get("Id") == drawing.get(f"{{{R}}}id")), None)
-        if drawing_rel is not None:
+        if drawing_rel is not None and not starlab:
             drawing_path = related(sheet_path, drawing_rel.get("Target"))
             drawing_root = xml(parts[drawing_path])
             image_rels = xml(parts.get(relationship_file(drawing_path), b"<Relationships/>"))
@@ -505,8 +517,8 @@ def _prepare_workbook(data: bytes, replace_signature: bool,
                 warnings.append("Se omitieron los sellos del Excel para conservar solo la firma, como en la referencia.")
             parts[drawing_path] = ET.tostring(drawing_root, encoding="utf-8", xml_declaration=True)
             drawing_ranges = drawing_row_ranges(drawing_root, sheet)
-    composed = compose_numbered_pages(workbook, sheet, layout.sheet_name,
-                                     xml(parts["xl/styles.xml"]), strings, cell_value, drawing_ranges)
+    composed = [] if starlab else compose_numbered_pages(
+        workbook, sheet, layout.sheet_name, xml(parts["xl/styles.xml"]), strings, cell_value, drawing_ranges)
     if composed:
         warnings.append(f"Se organizaron {len(composed)} páginas según la numeración de la plantilla, conservando los cuadros completos y reduciendo espacios vacíos excesivos.")
     parts["xl/workbook.xml"] = ET.tostring(workbook, encoding="utf-8", xml_declaration=True)
@@ -515,7 +527,8 @@ def _prepare_workbook(data: bytes, replace_signature: bool,
 
 
 def convert_excel(data: bytes, replace_signature: bool = False,
-                  letterhead: Letterhead | None = None, format_code: str = '', format_version: str = '') -> ConvertedExcel:
+                  letterhead: Letterhead | None = None, format_code: str = '', format_version: str = '',
+                  *, starlab: bool = False) -> ConvertedExcel:
     from app.excel_sheets import certificate_layouts
     binary = shutil.which("soffice") or shutil.which("libreoffice")
     if not binary:
@@ -531,15 +544,15 @@ def convert_excel(data: bytes, replace_signature: bool = False,
             selected = None if layout.preserve_format else letterhead
             headers = header_pictures(data, layout)
             workbook, background, footer, embedded, notes = _prepare_workbook(
-                data, replace_signature and index == 0, selected, headers, layout)
-            settings = take_format_footers(xml(original_parts[layout.sheet_path]))
-            if fallback_footer:
+                data, replace_signature and index == 0, selected, headers, layout, starlab=starlab)
+            settings = {} if starlab else take_format_footers(xml(original_parts[layout.sheet_path]))
+            if fallback_footer and not starlab:
                 settings.setdefault('odd',fallback_footer)
             records.append((layout, workbook, background, footer, embedded, headers, selected, settings))
             warnings.extend(notes)
         if len(layouts) > 1:
             warnings.append(f"Se incluyeron las {len(layouts)} hojas del certificado en el orden de su numeración.")
-        if any(not record[7] for record in records):
+        if not starlab and any(not record[7] for record in records):
             warnings.append('No se encontró el código y la versión del formato del certificado en el pie ni en Datos generales. Se conservó la numeración; puedes completar esos datos en Pie del formato sin cambiar las mediciones.')
         numbered_total = max((n for record in records for n in record[0].page_numbers), default=0)
         del original_parts
@@ -602,10 +615,13 @@ def convert_excel(data: bytes, replace_signature: bool = False,
                         raise CertificateError(f"El certificado convertido debe tener entre 1 y {MAX_PAGES} páginas.")
                     if layout.page_numbers and len(section) != len(layout.page_numbers):
                         raise CertificateError(f"La hoja {layout.sheet_name} se dividió en {len(section)} páginas al imprimir. Revisa su área, escala y saltos de impresión para conservar la numeración del certificado.")
-                    fit_stationery_content(section, headers, added_letterhead=bool(selected or background))
+                    if not starlab:
+                        fit_stationery_content(section, headers, added_letterhead=bool(selected or background))
                     if layout.page_numbers:
                         validate_page_labels(section, layout.page_numbers, numbered_total)
-                    validate_table_text(section)
+                    # The Starlab tamiz template prints its authored headings
+                    # at 6.4 pt after scaling. Keep checking character bounds.
+                    validate_table_text(section, minimum_size=6.35 if starlab else 6.5)
                     if sheet_index in repaired:
                         validate_saved_labels(section, Path(inputs[sheet_index]).read_bytes(), layout)
                     background_xref = 0
@@ -631,7 +647,8 @@ def convert_excel(data: bytes, replace_signature: bool = False,
                     doc.insert_pdf(section)
                     pymupdf.TOOLS.store_shrink(100)
             background_digests = tuple(dict.fromkeys(background_digests))
-            apply_format_footers(doc, format_footers)
+            if not starlab:
+                apply_format_footers(doc, format_footers)
             compact_backgrounds(doc, background_digests)
             for page in doc:
                 page.clean_contents()

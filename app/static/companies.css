@@ -22,9 +22,6 @@
 .starlab-wordmark small { color: #222; letter-spacing: 3px; font-size: 11px; }
 .company-lock { color: var(--muted); margin-top: 14px; }
 .starlab-panel { min-width: 0; }
-.starlab-pending { border-top: 1px solid var(--line); padding-top: 21px; margin-top: 26px; }
-.starlab-pending strong { display: block; color: var(--ink); font-size: 12px; margin-bottom: 6px; }
-.starlab-pending span { display: block; font-size: 12px; line-height: 1.8; }
 .starlab-status { margin: -10px 0 22px; padding-left: 11px; border-left: 2px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.7; }
 .starlab-status.is-ready { color: var(--mint); border-color: var(--mint); }
 .starlab-status.is-unavailable { color: #f0d49d; border-color: #80663b; }

@@ -18,7 +18,7 @@ def validate_page_labels(doc, numbers, total):
             raise CertificateError(f'La numeración de la página {number} está recortada o no coincide con la plantilla. No se emitió el certificado incompleto.')
 
 
-def validate_table_text(doc):
+def validate_table_text(doc, *, minimum_size=6.5):
     """Check table text against stroked borders, never background fills.
 
     Calc emits filled rectangles for charts and portions of merged cells.
@@ -50,7 +50,7 @@ def validate_table_text(doc):
                         continue
                     base_size = max((size for bounds, size in readable
                                      if any(cell.contains((bounds.tl+bounds.br)/2) for cell in containing)), default=span['size'])
-                    if base_size < 6.5 or not any((cell + (-1, -1, 1, 1)).contains(box) for cell in containing):
+                    if base_size < minimum_size or not any((cell + (-1, -1, 1, 1)).contains(box) for cell in containing):
                         raise CertificateError(f'Hay texto de tabla recortado o demasiado pequeño en la página {index + 1}. Revisa el tamaño de las celdas o distribuye ese cuadro en una página completa.')
 
 

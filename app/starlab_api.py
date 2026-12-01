@@ -13,6 +13,7 @@ from starlette.responses import JSONResponse
 
 from app.pdf import CertificateError
 from app.processing import ProcessingBusy
+from app.starlab_backgrounds import require_starlab_background, starlab_background_choices
 from app.starlab_pdf import prepare_starlab_pdf
 from app.starlab_storage import starlab_storage
 from app.storage import DriveStorage, StorageError
@@ -52,10 +53,13 @@ def register_starlab(app, account, origin, read_upload):
 
     @app.get("/api/starlab/config")
     async def configuration():
+        backgrounds = starlab_background_choices()
         return {"company": "starlab", "label": "Starlab Perú S.A.C.",
                 "ready": store.ready, "backend": store.backend,
-                "inputFormats": ["pdf"], "excelEnabled": False,
-                "officialBackgroundsAvailable": False, "qrPlacement": "additional-page"}
+                "inputFormats": ["pdf", "xlsx", "xlsm"], "excelEnabled": True,
+                "officialBackgroundsAvailable": any(option["available"] for option in backgrounds),
+                "backgroundOptions": backgrounds,
+                "qrPlacement": "header"}
 
     async def info_for(identifier):
         info = await asyncio.to_thread(store.metadata, str(identifier))
@@ -78,19 +82,29 @@ def register_starlab(app, account, origin, read_upload):
                         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(info['filename'])}"})
 
     @app.post("/api/starlab/documents", status_code=201)
-    async def issue(pdf: UploadFile = File(...), fondo: str = Form("preserve")):
-        if fondo != "preserve":
-            raise HTTPException(422, "Los fondos oficiales de Starlab todavía están pendientes. Conserva el formato original.")
+    async def issue(pdf: UploadFile | None = File(None), excel: UploadFile | None = File(None),
+                    fondo: str = Form("preserve")):
+        try:
+            background = require_starlab_background(fondo)
+        except CertificateError as error:
+            raise HTTPException(422, str(error)) from error
         if not store.ready:
             raise StorageError("La carpeta de emisión de Starlab todavía no está configurada. Quality conserva su configuración.")
-        name = (pdf.filename or "documento.pdf").replace("\\", "/").split("/")[-1]
+        if (pdf is None) == (excel is None):
+            raise HTTPException(422, "Selecciona un solo archivo PDF, XLSX o XLSM.")
+        upload = pdf if pdf is not None else excel
+        source_type = "pdf" if pdf is not None else "xlsx"
+        name = (upload.filename or "").replace("\\", "/").split("/")[-1]
         name = "".join(char for char in name if ord(char) >= 32 and ord(char) != 127).strip()
-        if not name.lower().endswith(".pdf"):
-            raise HTTPException(422, "Esta primera versión de Starlab admite PDF. La plantilla Excel está pendiente de validación.")
-        filename = name[:-4][:176] + ".pdf"
-        data = await read_upload(pdf, 15 * 1024 * 1024)
-        if not data.startswith(b"%PDF-"):
+        extensions = (".pdf",) if pdf is not None else (".xlsx", ".xlsm")
+        if not name.lower().endswith(extensions):
+            raise HTTPException(422, "Carga un PDF en el campo PDF, o un archivo Excel .xlsx o .xlsm en el campo Excel.")
+        filename = (name.rsplit(".", 1)[0][:176] or "documento") + ".pdf"
+        data = await read_upload(upload, 15 * 1024 * 1024)
+        if pdf is not None and not data.startswith(b"%PDF-"):
             raise HTTPException(422, "El archivo debe ser un PDF válido.")
+        if excel is not None and not data.startswith(b"PK\x03\x04"):
+            raise HTTPException(422, "El archivo debe ser un Excel .xlsx o .xlsm válido y sin contraseña.")
         identifier = str(uuid4())
 
         async def emit():
@@ -98,16 +112,17 @@ def register_starlab(app, account, origin, read_upload):
             publication = await asyncio.to_thread(store.allocate, identifier, origin)
             try:
                 result = await asyncio.get_running_loop().run_in_executor(
-                    app.state.executor, prepare_starlab_pdf, data, publication.verification_url)
+                    app.state.executor, prepare_starlab_pdf, data, publication.verification_url, source_type, background)
             except CertificateError as error:
                 raise HTTPException(422, str(error)) from error
-            info = {"id": identifier, "company": "starlab", "filename": filename, "sourceType": "pdf",
+            info = {"id": identifier, "company": "starlab", "filename": filename, "sourceType": source_type,
                     "createdAt": datetime.now(timezone.utc).isoformat(),
                     "verificationUrl": publication.verification_url,
                     "downloadUrl": f"/api/starlab/documents/{identifier}/download",
                     "sha256": hashlib.sha256(result.data).hexdigest(),
-                    "originalPages": result.original_pages, "stampPages": [result.qr_page],
-                    "warnings": ["Versión provisional: el formato original se conserva y el QR está en una hoja adicional."]}
+                    "originalPages": result.original_pages, "stampPages": list(result.qr_pages),
+                    "backgroundPages": list(range(1, result.original_pages + 1)) if background != "preserve" else [],
+                    "warnings": list(result.warnings)}
             await asyncio.to_thread(store.save, identifier, result.data, info, publication)
             return info
 

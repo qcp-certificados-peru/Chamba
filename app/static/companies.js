@@ -51,6 +51,7 @@
     byId("starlab-file-count").textContent = files.length === 1 ? "1 archivo seleccionado" : files.length + " archivos seleccionados";
     byId("starlab-submit").disabled = busy || !ready || files.length === 0;
     byId("starlab-files").disabled = busy || !ready;
+    byId("starlab-background").disabled = busy || !ready;
     byId("starlab-download-links").disabled = busy;
     byId("starlab-export").hidden = links.size === 0;
     updateLock();
@@ -62,12 +63,14 @@
       if (!response.ok) throw new Error("No se pudo comprobar Starlab.");
       const config = await response.json();
       ready = config.ready === true;
+      byId("starlab-non-accredited").disabled = !config.backgroundOptions?.some(
+        option => option.value === "non-accredited" && option.available === true);
       configurationLoaded = true;
       byId("starlab-status").classList.toggle("is-ready", ready);
       byId("starlab-status").classList.toggle("is-unavailable", !ready);
       byId("starlab-status").textContent = ready
         ? (config.backend === "local" ? "Modo de prueba local de Starlab. Los archivos se mantienen separados de Quality."
-          : "Starlab tiene su carpeta de emisión propia. El PDF y su QR se guardarán allí.")
+          : "Destino configurado: carpeta de Starlab en Google Drive.")
         : "Starlab está en preparación: falta configurar su carpeta de emisión. Puedes continuar trabajando con Quality.";
     } catch (error) {
       byId("starlab-status").classList.add("is-unavailable");
@@ -105,9 +108,9 @@
     if (busy || !ready || selected !== "starlab") return;
     const errors = [];
     for (const file of incoming) {
-      if (!/\.pdf$/i.test(file.name)) { errors.push("Starlab admite PDF en esta primera versión; el Excel está en validación."); continue; }
+      if (!/\.(pdf|xlsx|xlsm)$/i.test(file.name)) { errors.push("Selecciona un PDF o un Excel (.xlsx o .xlsm)."); continue; }
       if (file.size > 15 * 1024 * 1024) { errors.push(file.name + ": supera los 15 MB."); continue; }
-      if (files.length >= 20) { errors.push("El lote de Starlab admite hasta 20 PDF."); break; }
+      if (files.length >= 20) { errors.push("El lote de Starlab admite hasta 20 documentos."); break; }
       if (!files.some(old => old.name === file.name && old.size === file.size && old.lastModified === file.lastModified)) files.push(file);
     }
     message(errors.join(" "));
@@ -147,7 +150,9 @@
     const title = document.createElement("strong");
     title.textContent = "STARLAB · " + file.name;
     const detail = document.createElement("p");
-    detail.textContent = error || "PDF emitido para Starlab. Formato original conservado y hoja QR adicional.";
+    detail.textContent = error || (result.stampPages?.[0] > result.originalPages
+      ? "QR en la hoja de verificación al final del PDF."
+      : "PDF de Starlab listo para descargar.");
     card.append(title, detail);
     if (result) {
       const actions = document.createElement("div");
@@ -180,13 +185,14 @@
     render();
     byId("starlab-results").hidden = false;
     const batch = [...files], failed = [];
+    const background = byId("starlab-background").value;
     let completed = 0;
     try {
       for (const [index, file] of batch.entries()) {
         byId("starlab-progress").textContent = "Preparando Starlab " + (index + 1) + " de " + batch.length + ": " + file.name;
         const form = new FormData();
-        form.append("pdf", file);
-        form.append("fondo", "preserve");
+        form.append(/\.pdf$/i.test(file.name) ? "pdf" : "excel", file);
+        form.append("fondo", background);
         try {
           const response = await fetch("/api/starlab/documents", { method: "POST", body: form });
           const result = await response.json();

@@ -18,7 +18,7 @@ RUN --mount=type=secret,id=build_ca \
     && mkdir -p /data/certificates \
     && chown -R portal:portal /data
 COPY --chown=portal:portal app ./app
-COPY --chown=portal:portal scripts/smoke.py ./scripts/smoke.py
+COPY --chown=portal:portal scripts/smoke.py scripts/check_drive.py ./scripts/
 USER portal
 EXPOSE 8000
 CMD ["sh", "-c", "exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-proxy-headers"]

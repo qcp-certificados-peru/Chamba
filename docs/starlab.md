@@ -1,10 +1,12 @@
-# Starlab: primera etapa
+# Emisión de certificados de Starlab
 
 El portal permite elegir Quality o Starlab antes de cargar documentos. Quality mantiene su conversor y sus opciones actuales. Cada empresa presenta su propia cola y sus resultados; no se permite cambiar de empresa mientras hay archivos pendientes.
 
-## Disponible
+## Plantilla y fondo
 
-Starlab admite PDF. Conserva las páginas originales sin añadirles fondos ni modificar sus contenidos y agrega una hoja de verificación con QR. Es una solución provisional hasta validar la plantilla definitiva y la ubicación del QR. El archivo completo se publica como un único PDF con un enlace directo al visor de Drive.
+Starlab admite PDF y libros Excel en formato XLSX o XLSM. Usa la plantilla de certificado, define el área de impresión y guarda los resultados de las fórmulas antes de subir el libro. El portal convierte la copia de impresión sin ejecutar macros. En el formato de calibración de tamices, coloca el QR de consulta en el encabezado superior izquierdo. Los PDF anteriores sin el espacio del QR pueden conservar el comportamiento de añadir una hoja de verificación cuando se elige el fondo original.
+
+El lote conserva el fondo original por defecto. Selecciona **Starlab no acreditado** si los documentos del lote corresponden a ese formato. La marca de agua se dibuja con texto vectorial y respeta la franja azul y verde. El fondo acreditado queda pendiente. La selección del fondo conserva las leyendas del certificado.
 
 Los PDF de Starlab se emiten en una carpeta independiente usando la conexión existente. No se crean copias ni se modifican documentos emitidos de Quality. Mover el archivo original dentro de la misma cuenta conserva su enlace; hacer una copia y eliminar el original no conserva el QR directo.
 
@@ -24,11 +26,13 @@ En modo de pruebas `CERTIFICATE_STORAGE_BACKEND=local`, Starlab usa un subdirect
 
 Ambas empresas comparten el límite existente de trabajos y el turno de emisión de Drive. Seleccionar Quality no solicita la configuración de Starlab, y los recursos nuevos del frontend no incorporan bibliotecas.
 
-## Pendiente
+## Comprobar el destino en Drive
 
-- Revisar el Excel y PDF de ejemplo de Starlab en un entorno de ejecución disponible. No se han validado estos adjuntos.
-- Integrar los fondos oficiales acreditado y no acreditado cuando se entreguen. Mientras tanto aparecen como pendientes y nunca se usan los fondos de Quality.
-- Validar el conversor Excel de Starlab y la ubicación definitiva del QR antes de habilitar Excel.
-- Sustituir la identificación tipográfica provisional por el archivo del logo oficial.
+Ejecuta el diagnóstico desde el checkout en un entorno privado que tenga la conexión OAuth y los dos identificadores de carpeta configurados.
 
-Las verificaciones automáticas cubren el aislamiento de carpetas, la conexión compartida, la conservación visual de las páginas de un PDF ficticio, la lectura de su QR, los errores de configuración y las colas separadas del frontend.
+```sh
+.venv/bin/python scripts/check_drive.py --company starlab
+.venv/bin/python scripts/check_drive.py --company starlab --file-id ID_DEL_PDF
+```
+
+El primer comando consulta la carpeta, su estado restringido y el permiso para añadir archivos. El segundo comprueba además que el PDF original emitido por el portal pertenece a Starlab y está actualmente en esa carpeta. Usa el identificador que aparece entre `/file/d/` y `/view` en el enlace directo de ese PDF. Ambos comandos hacen consultas de solo lectura.

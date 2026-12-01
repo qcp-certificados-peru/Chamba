@@ -1,4 +1,4 @@
-"""Exercise company selection and its complete PDF queue with native FormData."""
+"""Exercise company selection and the upload queue with native FormData."""
 
 from pathlib import Path
 import subprocess

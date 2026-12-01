@@ -44,13 +44,16 @@ function walk(root) { return root.children.flatMap(child => [child, ...walk(chil
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, "../app/static/companies.js"), "utf8");
 
-async function scenario(ready, dropped = false) {
+async function scenario(ready, { dropped = false, excel = false } = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
   const requests = [], exports = [];
+  const filename = excel ? "starlab-synthetic.xlsm" : "starlab-synthetic.pdf";
+  const published = "starlab-synthetic.pdf";
+  const background = excel ? "non-accredited" : "preserve";
   const prepareLink = new Element("a"), guideLink = new Element("a");
   prepareLink.setAttribute("href", "#preparar");
   guideLink.setAttribute("href", "#guia");
@@ -74,15 +77,18 @@ async function scenario(ready, dropped = false) {
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url === "/api/starlab/config") {
-        return new Response(JSON.stringify({ ready, backend: "drive" }));
+        return new Response(JSON.stringify({
+          ready, backend: "drive", backgroundOptions: [{ value: "non-accredited", available: ready }],
+        }));
       }
       assert.equal(url, "/api/starlab/documents", "Starlab must never submit to Quality");
       assert.equal(options.method, "POST");
-      assert.equal(options.body.get("fondo"), "preserve");
-      assert.equal(options.body.get("pdf").name, "starlab-synthetic.pdf");
+      assert.equal(options.body.get("fondo"), background);
+      assert.equal(options.body.get(excel ? "excel" : "pdf").name, filename);
+      assert.equal(options.body.get(excel ? "pdf" : "excel"), null);
       await new Promise(resolve => { finishUpload = resolve; });
       return new Response(JSON.stringify({
-        company: "starlab", filename: "starlab-synthetic.pdf",
+        company: "starlab", filename: published,
         downloadUrl: "/api/starlab/documents/synthetic/download",
         driveUrl: "https://drive.google.com/file/d/SYNTHETIC_STARLAB/view",
         verificationUrl: "https://drive.google.com/file/d/SYNTHETIC_STARLAB/view",
@@ -91,6 +97,7 @@ async function scenario(ready, dropped = false) {
   };
   get("quality-workspace").hidden = false;
   get("starlab-workspace").hidden = true;
+  get("starlab-background").value = background;
   const qualityResult = new Element("article");
   qualityResult.textContent = "Previously issued Quality certificate";
   get("result-list").append(qualityResult);
@@ -119,6 +126,7 @@ async function scenario(ready, dropped = false) {
   assert.equal(get("starlab-preparar").scrollCount, 1, "Preparation must scroll past the new hero to Starlab's form");
   assert.equal(get("starlab-guia").scrollCount, 1, "Guide navigation must open Starlab's own instructions");
   assert.equal(get("starlab-files").disabled, !ready);
+  assert.equal(get("starlab-non-accredited").disabled, !ready);
   assert.equal(get("starlab-submit").disabled, true);
   assert.equal(requests.length, 1);
   if (!ready) {
@@ -136,11 +144,11 @@ async function scenario(ready, dropped = false) {
     return;
   }
 
-  get("starlab-files").files = [new File(["not an Excel"], "pending.xlsx")];
+  get("starlab-files").files = [new File(["not an Excel"], "pending.xls")];
   await get("starlab-files").fire("change");
   assert.match(get("starlab-error").textContent, /Excel/);
   assert.equal(get("starlab-submit").disabled, true);
-  const pdf = new File(["%PDF-synthetic"], "starlab-synthetic.pdf");
+  const file = new File(["synthetic upload"], filename);
   if (dropped) {
     const zone = get("starlab-dropzone");
     await zone.fire("dragenter");
@@ -150,12 +158,12 @@ async function scenario(ready, dropped = false) {
     await zone.fire("dragleave");
     assert.equal(zone.classList.contains("dragover"), false);
     await zone.fire("dragenter");
-    await zone.fire("drop", { dataTransfer: { files: [pdf] } });
+    await zone.fire("drop", { dataTransfer: { files: [file] } });
     assert.equal(zone.classList.contains("dragover"), false);
-    await zone.fire("drop", { dataTransfer: { files: [pdf] } });
-    assert.equal(get("starlab-file-list").children.length, 1, "Dropping twice must not duplicate the PDF");
+    await zone.fire("drop", { dataTransfer: { files: [file] } });
+    assert.equal(get("starlab-file-list").children.length, 1, "Dropping twice must not duplicate the upload");
   } else {
-    get("starlab-files").files = [pdf];
+    get("starlab-files").files = [file];
     await get("starlab-files").fire("change");
   }
   assert.equal(get("starlab-selection-summary").hidden, false);
@@ -168,6 +176,7 @@ async function scenario(ready, dropped = false) {
   for (let i = 0; i < 4; i++) await tick();
   assert.equal(get("select-quality").disabled, true, "Keep company fixed while emission runs");
   assert.equal(get("starlab-files").disabled, true);
+  assert.equal(get("starlab-background").disabled, true);
   await get("starlab-dropzone").fire("drop", { dataTransfer: {
     files: [new File(["%PDF-synthetic"], "must-not-enter-while-busy.pdf")],
   } });
@@ -184,7 +193,7 @@ async function scenario(ready, dropped = false) {
   await get("starlab-download-links").fire("click");
   assert.equal(exports.length, 1);
   assert.equal(exports[0].length, 1);
-  assert.equal(exports[0][0].filename, "starlab-synthetic.pdf");
+  assert.equal(exports[0][0].filename, published);
   assert.equal(exports[0][0].driveUrl, "https://drive.google.com/file/d/SYNTHETIC_STARLAB/view");
   await get("select-quality").fire("click");
   assert.equal(get("quality-workspace").hidden, false);
@@ -195,7 +204,8 @@ async function scenario(ready, dropped = false) {
 
 (async () => {
   await scenario(true);
-  await scenario(true, true);
+  await scenario(true, { dropped: true });
+  await scenario(true, { excel: true });
   await scenario(false);
   console.log("Company isolation: selection and drag-and-drop upload, nested drag events, duplicate protection, busy guard, export and setup failure passed");
 })().catch(error => { console.error(error); process.exitCode = 1; });
