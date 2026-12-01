@@ -1,34 +1,18 @@
-# Starlab: primera etapa
+# Starlab: propuesta de fondo vectorial y QR guiado
 
-El portal permite elegir Quality o Starlab antes de cargar documentos. Quality mantiene su conversor y sus opciones actuales. Cada empresa presenta su propia cola y sus resultados; no se permite cambiar de empresa mientras hay archivos pendientes.
+El fondo no acreditado reproduce el patrón de referencia más reciente: marca de agua diagonal de texto y franja lateral azul/verde. Se genera como PDF vectorial, sin ampliar un JPG ni reducir la resolución de las letras. No incorpora distintivos de acreditación. **Acreditado — Próximamente** permanece deshabilitado.
 
-## Disponible
+El QR se sitúa junto a la indicación impresa en la primera página, incluso cuando aparece arriba. Esta ruta conserva la cantidad de páginas. Si no hay indicación, se mantiene la hoja adicional del proceso anterior y se informa en el resultado. Una indicación ambigua o sin espacio produce un error.
 
-Starlab admite PDF. Conserva las páginas originales sin añadirles fondos ni modificar sus contenidos y agrega una hoja de verificación con QR. Es una solución provisional hasta validar la plantilla definitiva y la ubicación del QR. El archivo completo se publica como un único PDF con un enlace directo al visor de Drive.
+Los archivos se guardan mediante la conexión existente y la variable privada `STARLAB_GOOGLE_DRIVE_FOLDER_ID`. Las pruebas de carpetas usan Drive simulado; no demuestran por sí solas una publicación real en la cuenta empresarial.
 
-Los PDF de Starlab se emiten en una carpeta independiente usando la conexión existente. No se crean copias ni se modifican documentos emitidos de Quality. Mover el archivo original dentro de la misma cuenta conserva su enlace; hacer una copia y eliminar el original no conserva el QR directo.
+Quality conserva sus rutas, conversor, fondos y configuración.
 
-La descarga del Excel de enlaces contiene únicamente los documentos emitidos en el lote de Starlab.
+## Comprobaciones y límites
 
-## Configuración
-
-Configurar en el entorno privado del servicio:
-
-```text
-STARLAB_GOOGLE_DRIVE_FOLDER_ID=<identificador de la carpeta privada de Starlab>
-```
-
-Esta variable debe apuntar a una carpeta distinta de la de Quality, accesible para la misma conexión de Drive. No reemplazar las variables existentes de Quality. Si falta el destino de Starlab, su emisión se deshabilita y Quality continúa disponible.
-
-En modo de pruebas `CERTIFICATE_STORAGE_BACKEND=local`, Starlab usa un subdirectorio propio. Las pruebas automatizadas de Drive emplean un transporte simulado y archivos ficticios; no realizan operaciones en una cuenta real.
-
-Ambas empresas comparten el límite existente de trabajos y el turno de emisión de Drive. Seleccionar Quality no solicita la configuración de Starlab, y los recursos nuevos del frontend no incorporan bibliotecas.
-
-## Pendiente
-
-- Revisar el Excel y PDF de ejemplo de Starlab en un entorno de ejecución disponible. No se han validado estos adjuntos.
-- Integrar los fondos oficiales acreditado y no acreditado cuando se entreguen. Mientras tanto aparecen como pendientes y nunca se usan los fondos de Quality.
-- Validar el conversor Excel de Starlab y la ubicación definitiva del QR antes de habilitar Excel.
-- Sustituir la identificación tipográfica provisional por el archivo del logo oficial.
-
-Las verificaciones automáticas cubren el aislamiento de carpetas, la conexión compartida, la conservación visual de las páginas de un PDF ficticio, la lectura de su QR, los errores de configuración y las colas separadas del frontend.
+- La suite usa `CERTIFICATE_STORAGE_BACKEND=local` y archivos ficticios.
+- La vista de prueba de Actions genera un PDF sin validez y dos páginas de revisión; no usa documentos de clientes.
+- El PDF y XLSM de ejemplo adjuntos aún no se han podido abrir: el ordenador de ejecución falló al arrancar.
+- Excel/XLSM permanece pendiente. El conversor de Quality no se utiliza para Starlab porque aplica reglas de composición y sellos específicas.
+- El patrón vectorial es una propuesta basada en la referencia visual, pendiente de comparar con la plantilla real y de revisar antes de publicarla.
+- La ubicación exacta del QR de la plantilla y el guardado real en Drive requieren esas comprobaciones pendientes.

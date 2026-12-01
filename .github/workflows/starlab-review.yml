@@ -1,0 +1,27 @@
+name: Vista de prueba de Starlab
+on:
+  pull_request:
+    paths:
+      - 'app/starlab_*.py'
+      - 'scripts/preview_starlab.py'
+      - '.github/workflows/starlab-review.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      CERTIFICATE_STORAGE_BACKEND: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run --no-sync python -m scripts.preview_starlab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starlab-prueba-sin-validez
+          path: .artifacts/starlab/
+          retention-days: 7
