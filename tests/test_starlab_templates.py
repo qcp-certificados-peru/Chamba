@@ -9,7 +9,8 @@ import qrcode
 import zxingcpp
 
 from app.main import create_app
-from app.pdf import CertificateError
+from app.pdf import CertificateError, _template_guides
+from app.pdf_qr import instruction_block
 from app.starlab_pdf import prepare_starlab_pdf
 from test_starlab import STARLAB_ROOT, configured_drive
 
@@ -64,6 +65,49 @@ def test_starlab_replaces_header_codes_and_preserves_unrelated_codes():
 def test_starlab_rejects_a_header_qr_reused_elsewhere():
     with pytest.raises(CertificateError, match="fuera del espacio"):
         prepare_starlab_pdf(template_pdf(reused_qr=True), NEW_URL)
+
+
+def template_with_logo(overlap):
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=804, height=1138)
+        page.insert_text((140, 116), "Escanee este QR\nPara descargar\nel certificado original\ncon firma\nelectrónica en PDF",
+                         fontsize=10)
+        [guide] = _template_guides(page)
+        block = instruction_block(page, guide)
+        logo = pymupdf.Rect(100, 56, 241, block.y0 + overlap)
+        image = BytesIO()
+        Image.new("RGB", (141, 55), "#2c6645").save(image, format="PNG")
+        page.insert_image(logo, stream=image.getvalue(), keep_proportion=False)
+        return doc.tobytes(), logo
+
+
+@pytest.mark.parametrize("overlap", [-1, .8])
+def test_starlab_aligns_blank_header_qr_with_full_caption_and_clears_the_logo(overlap):
+    source, logo = template_with_logo(overlap)
+    result = prepare_starlab_pdf(source, NEW_URL)
+    with pymupdf.open(stream=source) as original, pymupdf.open(stream=result.data) as final:
+        [link] = final[0].get_links()
+        area = link["from"]
+        [guide] = _template_guides(final[0])
+        block = instruction_block(final[0], guide)
+        assert area.width == pytest.approx(area.height)
+        assert area.y1 == pytest.approx(block.y1)
+        assert area.x1 == pytest.approx(guide.x0 - 5)
+        assert area.y0 == pytest.approx(block.y0 + max(0, round(overlap, 0)))
+        assert area.y0 >= logo.y1
+        assert original[0].get_pixmap(clip=logo).samples == final[0].get_pixmap(clip=logo).samples
+        assert read_qr(final[0], area) == NEW_URL
+    replaced = prepare_starlab_pdf(result.data, OLD_URL)
+    with pymupdf.open(stream=replaced.data) as final:
+        [link] = final[0].get_links()
+        assert link["from"] == area
+        assert read_qr(final[0], area) == OLD_URL
+
+
+def test_starlab_rejects_a_blank_header_slot_blocked_by_a_logo():
+    source, _ = template_with_logo(overlap=12)
+    with pytest.raises(CertificateError, match="espacio del QR.*ocupado"):
+        prepare_starlab_pdf(source, NEW_URL)
 
 
 def test_starlab_excel_uses_own_destination_and_keeps_qr_in_header(monkeypatch):

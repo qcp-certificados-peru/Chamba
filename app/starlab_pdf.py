@@ -15,6 +15,11 @@ from app.pdf_qr import instruction_block
 from app.starlab_backgrounds import apply_starlab_background, verify_starlab_background
 
 
+HEADER_QR_MIN_SIZE = 48  # PDF points, including the quiet zone.
+HEADER_QR_MAX_SIZE = 85
+HEADER_VERTICAL_TOLERANCE = 6
+
+
 @dataclass
 class StarlabPDF:
     data: bytes
@@ -49,6 +54,25 @@ def _remove_links(doc, page, removed):
     doc.xref_set_key(page.xref, "Annots", f"[{remaining}]")
 
 
+def _free_header_slot(area, bounds, occupied, *, adjustable):
+    candidates = [area]
+    if adjustable:
+        # Keep the QR flush with the bottom of the guide if its top meets
+        # a nearby logo. All candidates keep the same gap to the text.
+        for step in range(1, 2 * HEADER_VERTICAL_TOLERANCE + 1):
+            inset = step / 2
+            if area.width - inset < HEADER_QR_MIN_SIZE:
+                break
+            candidates.append(area + (inset, inset, 0, 0))
+        for distance in range(1, HEADER_VERTICAL_TOLERANCE + 1):
+            candidates.extend((area + (0, distance, 0, distance),
+                               area + (0, -distance, 0, -distance)))
+    for candidate in candidates:
+        if bounds.contains(candidate) and not any(candidate.intersects(other) for other in occupied):
+            return candidate
+    return None
+
+
 def _header_qrs(doc, image, url):
     """Replace all and only QR paints in the upper-left guides' slots."""
     images = [page.get_image_info(xrefs=True) for page in doc]
@@ -65,8 +89,9 @@ def _header_qrs(doc, image, url):
         candidates = {}
         for info in images[index]:
             area = pymupdf.Rect(info["bbox"])
-            if (info["xref"] and 35 <= area.width <= 85 and abs(area.width - area.height) < 2
-                    and -1 <= guide.x0 - area.x1 <= 15 and area.y0 <= guide.y0 <= area.y1
+            if (info["xref"] and 35 <= area.width <= HEADER_QR_MAX_SIZE + .1
+                    and abs(area.width - area.height) < 2
+                    and -1 <= guide.x0 - area.x1 <= 15 and area.y0 < block.y1 and block.y0 < area.y1
                     and page.rect.contains(area)):
                 candidates.setdefault(tuple(area), set()).add(info["xref"])
         decoded = []
@@ -84,8 +109,8 @@ def _header_qrs(doc, image, url):
             area, old_url, xrefs = decoded[0]
             replaceable[index] = (old_url, xrefs)
         else:
-            size, gap = 48, 5
-            x = guide.x0 - size - gap
+            size = min(HEADER_QR_MAX_SIZE, max(HEADER_QR_MIN_SIZE, block.height))
+            x = guide.x0 - size - 5
             y = (block.y0 + block.y1 - size) / 2
             area = pymupdf.Rect(x, y, x + size, y + size)
         slots[index] = area
@@ -119,8 +144,10 @@ def _header_qrs(doc, image, url):
         occupied.extend(drawing["rect"] for drawing in page.get_drawings()
                         if drawing.get("color") is not None
                         or (drawing.get("fill") is not None and min(drawing["fill"]) < .9))
-        if not page.rect.contains(area) or any(area.intersects(other) for other in occupied):
+        free = _free_header_slot(area, page.rect, occupied, adjustable=index not in replaceable)
+        if free is None:
             raise CertificateError(f"El espacio del QR en el encabezado de la página {index + 1} está ocupado.")
+        slots[index] = free
     for xref in old_xrefs:
         clear_image_paint(doc, xref)
     for index, area in slots.items():
