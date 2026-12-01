@@ -113,12 +113,13 @@ def test_starlab_local_storage_is_separate_and_quality_stays_unchanged(tmp_path)
         assert client.get(quality["downloadUrl"]).status_code == 200
 
 
-@pytest.mark.parametrize("background", ["acreditado", "no_acreditado"])
+@pytest.mark.parametrize("background", ["acreditado", "quality"])
 def test_starlab_cannot_fall_back_to_quality_backgrounds(monkeypatch, background):
     drive = configured_drive(monkeypatch)
     with TestClient(create_app(certificate_storage=drive.storage())) as client:
         config = client.get("/api/starlab/config").json()
-        assert config["officialBackgroundsAvailable"] is False
+        assert config["officialBackgroundsAvailable"] is True
+        assert config["accreditedBackgroundAvailable"] is False
         assert issue_starlab(client, fondo=background).status_code == 422
     assert drive.token_requests == 0 and drive.writes == []
 

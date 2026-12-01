@@ -44,7 +44,7 @@ function walk(root) { return root.children.flatMap(child => [child, ...walk(chil
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, "../app/static/companies.js"), "utf8");
 
-async function scenario(ready, dropped = false) {
+async function scenario(ready, dropped = false, background = false) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -74,15 +74,16 @@ async function scenario(ready, dropped = false) {
     fetch: async (url, options) => {
       requests.push({ url, options });
       if (url === "/api/starlab/config") {
-        return new Response(JSON.stringify({ ready, backend: "drive" }));
+        return new Response(JSON.stringify({ ready, backend: "drive", nonAccreditedBackgroundAvailable: background }));
       }
       assert.equal(url, "/api/starlab/documents", "Starlab must never submit to Quality");
       assert.equal(options.method, "POST");
-      assert.equal(options.body.get("fondo"), "preserve");
+      assert.equal(options.body.get("fondo"), background ? "no_acreditado" : "preserve");
       assert.equal(options.body.get("pdf").name, "starlab-synthetic.pdf");
       await new Promise(resolve => { finishUpload = resolve; });
       return new Response(JSON.stringify({
         company: "starlab", filename: "starlab-synthetic.pdf",
+        backgroundType: background ? "no_acreditado" : undefined, appendedQrPage: !background,
         downloadUrl: "/api/starlab/documents/synthetic/download",
         driveUrl: "https://drive.google.com/file/d/SYNTHETIC_STARLAB/view",
         verificationUrl: "https://drive.google.com/file/d/SYNTHETIC_STARLAB/view",
@@ -196,6 +197,7 @@ async function scenario(ready, dropped = false) {
 (async () => {
   await scenario(true);
   await scenario(true, true);
+  await scenario(true, false, true);
   await scenario(false);
   console.log("Company isolation: selection and drag-and-drop upload, nested drag events, duplicate protection, busy guard, export and setup failure passed");
 })().catch(error => { console.error(error); process.exitCode = 1; });

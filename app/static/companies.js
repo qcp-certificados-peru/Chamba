@@ -51,6 +51,7 @@
     byId("starlab-file-count").textContent = files.length === 1 ? "1 archivo seleccionado" : files.length + " archivos seleccionados";
     byId("starlab-submit").disabled = busy || !ready || files.length === 0;
     byId("starlab-files").disabled = busy || !ready;
+    byId("starlab-background").disabled = busy;
     byId("starlab-download-links").disabled = busy;
     byId("starlab-export").hidden = links.size === 0;
     updateLock();
@@ -63,6 +64,9 @@
       const config = await response.json();
       ready = config.ready === true;
       configurationLoaded = true;
+      const hasBackground = config.nonAccreditedBackgroundAvailable === true;
+      byId("starlab-no-accredited-option").disabled = !hasBackground;
+      byId("starlab-background").value = hasBackground ? "no_acreditado" : "preserve";
       byId("starlab-status").classList.toggle("is-ready", ready);
       byId("starlab-status").classList.toggle("is-unavailable", !ready);
       byId("starlab-status").textContent = ready
@@ -147,7 +151,9 @@
     const title = document.createElement("strong");
     title.textContent = "STARLAB · " + file.name;
     const detail = document.createElement("p");
-    detail.textContent = error || "PDF emitido para Starlab. Formato original conservado y hoja QR adicional.";
+    detail.textContent = error || ("PDF emitido para Starlab. "
+      + (result?.appendedQrPage === false ? "QR alineado con su indicación impresa." : "QR en una hoja de verificación adicional.")
+      + (result?.backgroundType === "no_acreditado" ? " Fondo no acreditado con texto vectorial." : ""));
     card.append(title, detail);
     if (result) {
       const actions = document.createElement("div");
@@ -180,13 +186,14 @@
     render();
     byId("starlab-results").hidden = false;
     const batch = [...files], failed = [];
+    const background = byId("starlab-background").value || "preserve";
     let completed = 0;
     try {
       for (const [index, file] of batch.entries()) {
         byId("starlab-progress").textContent = "Preparando Starlab " + (index + 1) + " de " + batch.length + ": " + file.name;
         const form = new FormData();
         form.append("pdf", file);
-        form.append("fondo", "preserve");
+        form.append("fondo", background);
         try {
           const response = await fetch("/api/starlab/documents", { method: "POST", body: form });
           const result = await response.json();
