@@ -13,8 +13,9 @@ import pytest
 
 EXPORTER = Path(__file__).resolve().parents[1] / "app/static/links-excel.js"
 RUN_EXPORTER = """
-const fs = require('node:fs'), vm = require('node:vm');
+const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const context = { window: {}, TextEncoder, Uint8Array, DataView, Blob };
+vm.runInNewContext(fs.readFileSync(path.join(path.dirname(process.argv[1]), 'zip.js'), 'utf8'), context);
 vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), context);
 const blob = context.window.QCPLinksExcel.create(JSON.parse(process.argv[2]));
 blob.arrayBuffer().then(data => process.stdout.write(Buffer.from(data)));

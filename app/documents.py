@@ -2,9 +2,9 @@
 
 from app.excel import convert_excel, inspect_excel
 from app.pdf import CertificateError, PreparedPDF, prepare_pdf, signature_png, normalized_code
-from app.backgrounds import load_letterhead, verify_letterhead
+from app.backgrounds import REPORT_BACKGROUND, load_letterhead, verify_letterhead
 from app.excel_footers import verify_format_footers
-from app.pdf_reports import is_technical_report, PDF_MODES, PDF_MODE_ERROR
+from app.pdf_reports import resolve_pdf_mode, PDF_MODES, PDF_MODE_ERROR
 import pymupdf
 
 
@@ -14,6 +14,12 @@ def prepare_document(data: bytes, source_type: str, requested_code: str,
                      pdf_mode: str = "auto") -> PreparedPDF:
     if pdf_mode not in PDF_MODES or (source_type == "xlsx" and pdf_mode != "auto"):
         raise CertificateError(PDF_MODE_ERROR)
+    if source_type == "pdf" and pdf_mode == "auto":
+        pdf_mode = resolve_pdf_mode(data)
+    if pdf_mode == "report":
+        certificate_type = REPORT_BACKGROUND
+    elif certificate_type == REPORT_BACKGROUND:
+        raise CertificateError("El fondo de informe solo se aplica en modo Informe técnico.")
     requested_code = normalized_code(requested_code) if source_type=='xlsx' or not certificate_type else ''
     if source_type == "xlsx":
         # Validate the optional replacement before starting the Office conversion.
@@ -43,7 +49,6 @@ def prepare_document(data: bytes, source_type: str, requested_code: str,
         return result
     result = prepare_pdf(data, requested_code, verification_url, signature,
                          letterhead=load_letterhead(certificate_type) if certificate_type else None,
-                         background_only=(pdf_mode == "background" or
-                                          (pdf_mode == "auto" and is_technical_report(data))))
+                         background_only=pdf_mode in {"report", "background"})
     pymupdf.TOOLS.store_shrink(100)
     return result

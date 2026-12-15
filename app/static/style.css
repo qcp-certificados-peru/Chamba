@@ -118,6 +118,12 @@ input::file-selector-button { cursor: pointer; border: 0; border-radius: 4px; pa
 .selection-summary > span:first-child { font-weight: 600; color: var(--ink); }
 .file-list { display: grid; gap: 12px; margin-top: 12px; }
 .file-list:empty { display: none; }
+#file-list { max-height: min(60vh, 480px); overflow-y: auto; margin-bottom: 20px; scrollbar-color: #48676b var(--surface); }
+#file-list .file-row { min-width: 0; }
+#file-list .needs-review { border-left-color: #e6b968; }
+#file-list .needs-review .background-hint { color: #f0d49d; margin-bottom: 0; }
+#selection-status { text-align: right; color: var(--mint); }
+#download-reports { width: 100%; }
 .file-row { border: 1px solid #3a5b5c; border-left: 3px solid #74b79d; border-radius: 9px; background: #0a1d22; padding: 14px; font-size: 12px; }
 .file-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .filename { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
@@ -276,7 +282,7 @@ input::file-selector-button { cursor: pointer; border: 0; border-radius: 4px; pa
   .dropzone small { font-size: 10px; }
   .signature-options summary { padding: 13px 11px; gap: 8px; font-size: 11px; }
   .optional { margin-left: 4px; font-size: 9px; }
-  .selection-summary > span:last-child { display: none; }
+  .selection-summary:not(#selection-summary) > span:last-child { display: none; }
   .remove { width: 40px; min-height: 40px; }
   .code-input, .type-select { font-size: 16px; }
   .results-heading { display: block; }

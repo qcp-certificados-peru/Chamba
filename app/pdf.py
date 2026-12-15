@@ -1,5 +1,6 @@
 """Procesamiento local: corrección de texto, QR, imagen de firma y permisos PDF."""
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from io import BytesIO
 import os
@@ -165,13 +166,9 @@ def _stamp_position(page: pymupdf.Page, with_signature: bool) -> pymupdf.Rect | 
     return None
 
 
-def prepare_pdf(data: bytes, requested_code: str, verification_url: str,
-                signature: bytes | None = None, template: bool = False,
-                background_digests: tuple[bytes, ...] = (), automatic_qr: bool = False,
-                letterhead=None, background_only: bool = False) -> PreparedPDF:
-    if letterhead is not None:
-        requested_code,signature,template,automatic_qr='',None,True,False
-    requested_code = normalized_code(requested_code)
+@contextmanager
+def open_pdf(data: bytes):
+    """Use the same input checks for classification and final preparation."""
     if not data.startswith(b"%PDF-"):
         raise CertificateError("El archivo no es un PDF válido.")
     try:
@@ -183,12 +180,23 @@ def prepare_pdf(data: bytes, requested_code: str, verification_url: str,
             raise CertificateError("El PDF tiene contraseña. Sube una copia sin contraseña.")
         if not 1 <= doc.page_count <= MAX_PAGES:
             raise CertificateError(f"El PDF debe tener entre 1 y {MAX_PAGES} páginas.")
+        yield doc
+
+
+def prepare_pdf(data: bytes, requested_code: str, verification_url: str,
+                signature: bytes | None = None, template: bool = False,
+                background_digests: tuple[bytes, ...] = (), automatic_qr: bool = False,
+                letterhead=None, background_only: bool = False) -> PreparedPDF:
+    if letterhead is not None:
+        requested_code,signature,template,automatic_qr='',None,True,False
+    requested_code = normalized_code(requested_code)
+    with open_pdf(data) as doc:
         # Rewriting a digitally signed file invalidates its signature.
         for page in doc:
             if any(widget.field_type == pymupdf.PDF_WIDGET_TYPE_SIGNATURE for widget in (page.widgets() or [])):
                 raise CertificateError("Este PDF contiene un campo de firma digital. No se modificará para preservar su firma.")
         if background_only and letterhead is None:
-            raise CertificateError("Selecciona Acreditado o No acreditado para el fondo del informe.")
+            raise CertificateError("Selecciona un fondo para el PDF.")
         if letterhead is not None:
             from app.backgrounds import apply_letterhead
             apply_letterhead(doc,letterhead,preserve_page_size=True,verify=False)

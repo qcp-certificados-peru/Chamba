@@ -8,6 +8,7 @@
   <link rel="icon" href="/static/qcp-emblem.png" type="image/png">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/companies.css">
+  <script src="/static/zip.js" defer></script>
   <script src="/static/links-excel.js" defer></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/companies.js" defer></script>
@@ -70,8 +71,8 @@
         <a class="text-link" href="#guia">Conoce el proceso <span aria-hidden="true">↓</span></a>
       </aside>
       <section id="preparar" class="panel upload-panel" aria-labelledby="panel-title">
-        <div class="panel-heading"><div><span class="eyebrow">01 — NUEVO LOTE</span><h2 id="panel-title">Preparar certificados</h2></div><span class="pill">EXCEL / PDF</span></div>
-        <p class="panel-description">Selecciona tus archivos y prepara el lote en unos pasos. Puedes trabajar junto a tus compañeros; si hace falta, tu archivo espera su turno automáticamente.</p>
+        <div class="panel-heading"><div><span class="eyebrow">01 — NUEVO LOTE</span><h2 id="panel-title">Preparar certificados e informes</h2></div><span class="pill">EXCEL / PDF</span></div>
+        <p class="panel-description">Puedes mezclar informes y certificados. Revisamos el contenido de cada PDF para aplicar el membrete de informe o pedirte el fondo del certificado.</p>
         <div id="local-notice" class="notice" hidden>Modo de prueba: los QR solo funcionan en este servidor. Al publicar el portal, usarán su dirección pública.</div>
         <div id="setup-notice" class="notice" role="status" hidden>La página está disponible para consulta. La preparación de certificados todavía no está habilitada; contacta al administrador.</div>
         <div id="load-error" class="notice error" role="alert" hidden></div>
@@ -84,20 +85,24 @@
             <small>Formatos .xlsx y .xlsm · Usamos los valores guardados, sin ejecutar macros · También puedes cargar PDF</small>
             <small>Los problemas menores se muestran como avisos; los errores en datos esenciales requieren revisión.</small>
           </label>
-          <div class="upload-limits"><span>Hasta 20 archivos por lote</span><span>15 MB por archivo · 100 páginas</span></div>
-          <div id="selection-summary" class="selection-summary" hidden><span id="file-count" role="status"></span><span>Revisa el formato y los códigos</span></div>
-          <div id="file-list" class="file-list" aria-live="polite"></div>
+          <div class="upload-limits"><span>Hasta 50 archivos por lote</span><span>15 MB por archivo · 100 páginas</span></div>
+          <div id="selection-summary" class="selection-summary" hidden><span id="file-count"></span><span id="selection-status" role="status"></span></div>
+          <div id="file-list" class="file-list"></div>
           <details id="signature-options" class="signature-options">
             <summary><span class="option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="m14 5 5 5M4 20l4-1 12-12a2.1 2.1 0 0 0-3-3L5 16zM12 20h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Firma del certificado <span class="optional">Opcional</span></span><svg class="option-chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
             <div class="signature-body"><p>Conservamos la firma que ya está en tu Excel. Para añadirla o reemplazarla, carga una imagen autorizada para los Excel del lote. Los PDF conservan su firma actual.</p><div class="field"><label for="signature">Añadir o reemplazar la firma</label><input id="signature" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"><small>PNG o JPG · Máximo 2 MB</small></div></div>
           </details>
           <p id="signature-hint" class="signature-hint">Si tu Excel ya tiene firma, puedes continuar directamente.</p>
-          <button id="submit" class="primary-button" type="submit" disabled>Preparar certificados <span aria-hidden="true">→</span></button>
-          <p class="submit-hint">Para informes y PDF sin QR, selecciona «Solo fondo»: descarga directa, sin guardado en Drive. Los certificados mantienen su proceso habitual.</p>
+          <button id="submit" class="primary-button" type="submit" disabled>Preparar lote <span aria-hidden="true">→</span></button>
+          <p class="submit-hint">Los informes se descargan en PDF o ZIP, sin añadir QR ni guardarlos en Drive. Si un PDF queda por revisar, puedes elegir su tipo o preparar primero los demás.</p>
           <p id="progress" class="progress" role="status" aria-live="polite"></p>
         </form>
         <section id="results" class="results" aria-label="Resultados" hidden>
           <div class="results-heading"><h3>Resultados del lote</h3><span>Descarga y comparte</span></div>
+          <div id="report-export" class="batch-export" hidden>
+            <button id="download-reports" class="export-button" type="button">Descargar todos los informes</button>
+            <p id="report-export-summary" role="status"></p>
+          </div>
           <div id="batch-export" class="batch-export" hidden>
             <button id="download-links" class="export-button" type="button">Descargar Excel de enlaces ↓</button>
             <p id="batch-export-summary" role="status"></p>
@@ -132,8 +137,8 @@
       <div class="guide-heading"><div><span class="eyebrow">ASÍ DE SIMPLE</span><h2 id="guide-title">De tu archivo a su próximo destino.</h2></div><span>Tres pasos. Un mismo flujo.</span></div>
       <ol class="steps">
         <li><span class="step-number">01</span><div><h3>Selecciona tus archivos</h3><p>Usa tu plantilla con la hoja <strong>Certificado</strong> o <strong>CERTIFICADO QCP</strong>. También puedes cargar certificados PDF con la indicación «Escanee este QR» o informes técnicos de mantenimiento, calibración y calificación.</p></div></li>
-        <li><span class="step-number">02</span><div><h3>Conserva tu formato</h3><p>Mantenemos el fondo, encabezado y pie del Excel. Si no trae ninguno, elige acreditado o no acreditado. Para PDF, elige acreditado o no acreditado. Para un informe o PDF sin QR, elige «Solo fondo». Los certificados conservan el proceso de fondo y QR.</p></div></li>
-        <li><span class="step-number">03</span><div><h3>Descarga y comparte</h3><p>Obtén un PDF por archivo. Los informes se descargan directamente y no se guardan en Drive. Los certificados mantienen su QR de consulta.</p></div></li>
+        <li><span class="step-number">02</span><div><h3>Revisa los archivos</h3><p>Los informes reconocidos reciben su membrete automáticamente. Si el título es ambiguo, elige el tipo de PDF. Para certificados PDF o Excel sin formato, selecciona Acreditado o No acreditado.</p></div></li>
+        <li><span class="step-number">03</span><div><h3>Descarga y comparte</h3><p>Descarga cada informe o todos juntos en un ZIP. Puedes reintentar los pendientes sin repetir el lote. Los certificados mantienen su QR de consulta.</p></div></li>
       </ol>
       <p class="disclaimer">La firma se incorpora como imagen; no es una firma digital. Cualquier persona con el enlace o el QR puede consultar y descargar el certificado.</p>
     </section>

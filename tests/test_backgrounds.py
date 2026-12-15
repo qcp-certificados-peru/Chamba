@@ -25,7 +25,8 @@ from test_excel import workbook_bytes, rewrite
 @pytest.fixture
 def synthetic_backgrounds(tmp_path, monkeypatch):
     specifications = {}
-    for kind, color in (("acreditado", "#dce8ef"), ("no_acreditado", "#e4efdc")):
+    for kind, color in (("acreditado", "#dce8ef"), ("no_acreditado", "#e4efdc"),
+                        (backgrounds.REPORT_BACKGROUND, "#dde6e4")):
         image = Image.new("RGB", (248, 351), color)
         ImageDraw.Draw(image).text((10, 15), "PRUEBA SIN VALIDEZ " + kind, fill="black")
         output = BytesIO()

@@ -45,7 +45,7 @@ function walk(root) {
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, "../app/static/app.js"), "utf8");
 
-async function scenario(retry) {
+async function portal({ retry = false, automatic = false } = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -53,11 +53,16 @@ async function scenario(retry) {
   };
   const requests = [];
   const blobs = new Map();
+  const archives = [];
   let reportAttempts = 0;
   const context = {
     document: {
       getElementById: get,
-      createElement: tag => new Element(tag),
+      createElement(tag) {
+        const node = new Element(tag);
+        if (tag === "a") node.click = () => archives.push(blobs.get(node.href));
+        return node;
+      },
       createElementNS: (_, tag) => new Element(tag),
       createTextNode: text => Object.assign(new Element("#text"), { textContent: text }),
       body: new Element("body"),
@@ -65,8 +70,8 @@ async function scenario(retry) {
     window: { QCPLinksExcel: {
       isDriveLink: value => typeof value === "string" && value.startsWith("https://drive.google.com/file/d/"),
     } },
-    FormData, Date, Map, WeakMap, console,
-    setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout,
+    FormData, Date, Map, WeakMap, console, Blob, TextEncoder,
+    setInterval: () => 1, clearInterval() {}, setTimeout: fn => fn(), clearTimeout,
     URL: {
       createObjectURL(blob) { const url = "blob:test-" + blobs.size; blobs.set(url, blob); return url; },
       revokeObjectURL(url) { blobs.delete(url); },
@@ -82,18 +87,24 @@ async function scenario(retry) {
           { value: "no_acreditado", label: "No acreditado", available: true },
         ],
       }), { headers: { "Content-Type": "application/json" } });
-      assert.equal(url, "/api/certificates");
       const form = options.body;
-      const mode = form.get("modoPdf");
-      requests.push({ mode, background: form.get("tipoCertificado"), filename: form.get("pdf").name });
-      if (mode === "background") {
+      const filename = form.get("pdf").name;
+      const detected = !automatic || filename === "review.pdf" ? "review" :
+        filename === "certificate.pdf" ? "certificate" : "report";
+      if (url === "/api/pdf/inspect") return Response.json({ kind: detected });
+      assert.equal(url, "/api/certificates");
+      const requested = form.get("modoPdf");
+      const mode = requested === "auto" ? detected : requested;
+      requests.push({ mode: requested, background: form.get("tipoCertificado"), filename });
+      if (mode === "background" || mode === "report") {
         reportAttempts++;
         if (retry && reportAttempts === 1) {
           return new Response(JSON.stringify({ detail: "Reintentar descarga" }),
             { status: 503, headers: { "Content-Type": "application/json" } });
         }
-        const response = new Response("%PDF-1.7\nSYNTHETIC REPORT - SIN VALIDEZ",
-          { headers: { "Content-Type": "application/pdf", "X-Processing-Mode": "background-only" } });
+        const response = new Response("%PDF-1.7\n" + filename,
+          { headers: { "Content-Type": "application/pdf", "X-Processing-Mode": "background-only",
+            "X-Pdf-Kind": mode, "X-Background-Pages": "2" } });
         response.json = () => { throw new Error("A report download must not be parsed as JSON"); };
         return response;
       }
@@ -107,12 +118,20 @@ async function scenario(retry) {
       }), { status: 201, headers: { "Content-Type": "application/json" } });
     },
   };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../app/static/zip.js"), "utf8"), context);
   vm.runInNewContext(source, context, { filename: "app.js" });
   for (let i = 0; i < 4; i++) await tick();
+  return { get, blobs, requests, archives };
+}
+
+async function scenario(retry) {
+  const { get, blobs, requests } = await portal({ retry });
   const report = new File(["%PDF-"], "informe-sin-titulo-exacto.pdf", { type: "application/pdf" });
   const certificate = new File(["%PDF-"], "certificate.pdf", { type: "application/pdf" });
   get("document-files").files = retry ? [report] : [report, certificate];
   await get("document-files").fire("change");
+  await tick();
+  assert.equal(get("submit").disabled, true);
   const modeElements = () => walk(get("file-list")).filter(node => node.className.includes("pdf-mode-select"));
   const backgroundElements = () => walk(get("file-list")).filter(node => node.className.includes("type-select"));
   assert.equal(modeElements().length, retry ? 1 : 2);
@@ -144,11 +163,60 @@ async function scenario(retry) {
   const driveLinks = links.filter(link => link.href?.startsWith("https://drive.google.com/"));
   assert.equal(driveLinks.length, retry ? 0 : 1);
   assert.equal(get("batch-export").hidden, retry);
+  assert.equal(get("report-export").hidden, true);
   if (retry) assert.deepEqual(requests.map(row => row.mode), ["background", "background"]);
   else assert.deepEqual(requests.map(row => row.mode), ["background", "certificate"]);
 }
+
+async function mixedBatch(directory) {
+  const { get, requests, archives } = await portal({ automatic: true, retry: true });
+  const names = Array.from({ length: 22 }, (_, i) => "Perú " + i + ".pdf");
+  names.push("PERÚ 1.pdf", "../anexo.pdf", "certificate.pdf", "review.pdf");
+  get("document-files").files = names.map(name => new File(["%PDF-"], name));
+  await get("document-files").fire("change");
+  await tick();
+  const list = get("file-list");
+  assert.equal(list.children.length, names.length);
+  assert.equal(list.querySelectorAll(".needs-review").length, 1);
+  assert.equal(list.querySelectorAll(".type-select").length, 1);
+  const [background] = list.querySelectorAll(".type-select");
+  background.value = "acreditado";
+  await background.fire("change");
+  assert.equal(get("submit").disabled, false);
+  await get("certificate-form").fire("submit");
+  assert.deepEqual(requests.map(r => r.filename), names.slice(0, -1));
+  assert.ok(requests.slice(0, -1).every(r => r.mode === "auto" && r.background === null));
+  assert.equal(requests.at(-1).background, "acreditado");
+  assert.match(get("progress").textContent, /Perú 0\.pdf.*review\.pdf/);
+  assert.equal(list.children.length, 2);
+  assert.equal(get("report-export").hidden, false);
+  assert.equal(get("batch-export").hidden, false);
+  const save = async name => {
+    assert.equal(get("download-reports").disabled, false);
+    await get("download-reports").fire("click");
+    const blob = archives.pop();
+    assert.equal(blob.type, "application/zip");
+    fs.writeFileSync(path.join(directory, name), Buffer.from(await blob.arrayBuffer()));
+  };
+  await save("partial.zip");
+  const review = list.querySelectorAll(".pdf-mode-select")[1];
+  review.value = "report";
+  await review.fire("change");
+  await get("certificate-form").fire("submit");
+  assert.deepEqual(requests.slice(25).map(r => r.filename), [names[0], "review.pdf"]);
+  assert.equal(list.children.length, 0);
+  await save("complete.zip");
+  get("document-files").files = [new File(["%PDF-"], "next.pdf")];
+  await get("document-files").fire("change");
+  await tick();
+  await get("certificate-form").fire("submit");
+  assert.equal(get("batch-export").hidden, true);
+  await save("new.zip");
+}
+
 (async () => {
   await scenario(false);
   await scenario(true);
+  if (process.argv[2]) await mixedBatch(process.argv[2]);
   console.log("PDF modes: mixed batch, direct download, Drive isolation and retry passed");
 })().catch(error => { console.error(error); process.exitCode = 1; });

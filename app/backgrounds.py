@@ -1,4 +1,4 @@
-"""Official QCP letterheads and checks required before publishing Excel PDFs."""
+"""QCP certificate and report letterheads with page-by-page verification."""
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -13,11 +13,14 @@ from app.pdf import CertificateError
 
 
 ASSETS = Path(__file__).parent / "assets"
+REPORT_BACKGROUND = "informe_tecnico"
 TEMPLATES = {
     "acreditado": ("Acreditado", ASSETS / "fondo-acreditado.jpeg",
                    "7dd52c0f6fcc7935a2e34a39cc719eefe3c5661f1d1513ba419f3afc68404844"),
     "no_acreditado": ("No acreditado", ASSETS / "fondo-no-acreditado.jpeg",
                       "912944df2230a73ebc5e11178df555d47aad0e86e718c1b84b806a06c251f1e9"),
+    REPORT_BACKGROUND: ("INFORME TÉCNICO", ASSETS / "fondo-informe-tecnico.png",
+                        "9d51721e0667b0dd9e9e8eb8c75ec28f14a8f43d079eb9a2b7c93f45148df6c0"),
 }
 A4_WIDTH, A4_HEIGHT = 595.276, 841.890
 POSITION_TOLERANCE = 1.0  # PDF points; accommodates image/page aspect rounding.
@@ -35,11 +38,11 @@ class Letterhead:
 
 def background_choices() -> list[dict]:
     return [{"value": kind, "label": label, "available": bool(checksum and path.is_file())}
-            for kind, (label, path, checksum) in TEMPLATES.items()]
+            for kind, (label, path, checksum) in TEMPLATES.items() if kind != REPORT_BACKGROUND]
 
 
 def require_background_type(kind: str) -> str:
-    if kind not in TEMPLATES:
+    if kind not in TEMPLATES or kind == REPORT_BACKGROUND:
         raise CertificateError("Selecciona Acreditado o No acreditado para este archivo.")
     _, path, checksum = TEMPLATES[kind]
     if not checksum or not path.is_file():
@@ -47,14 +50,15 @@ def require_background_type(kind: str) -> str:
     return kind
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def load_letterhead(kind: str) -> Letterhead:
-    require_background_type(kind)
+    if kind != REPORT_BACKGROUND:
+        require_background_type(kind)
     label, path, checksum = TEMPLATES[kind]
     try:
         data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != checksum:
-            raise CertificateError("El fondo oficial cambió o está dañado. No se emitirá el certificado.")
+            raise CertificateError("El fondo oficial cambió o está dañado. No se generó el PDF.")
         with Image.open(BytesIO(data)) as image:
             if image.format not in {"PNG", "JPEG"} or not 1 < image.width * image.height <= 12_000_000:
                 raise CertificateError("El archivo del fondo oficial no es una imagen válida.")
@@ -70,7 +74,7 @@ def load_letterhead(kind: str) -> Letterhead:
     except CertificateError:
         raise
     except (OSError, ValueError, pymupdf.FileDataError) as exc:
-        raise CertificateError("No se pudo leer el fondo oficial. No se emitirá el certificado.") from exc
+        raise CertificateError("No se pudo leer el fondo oficial. No se generó el PDF.") from exc
 
 
 def _check_page_size(page: pymupdf.Page) -> None:
@@ -86,13 +90,14 @@ def _opaque_page_image(info: dict, page: pymupdf.Page) -> bool:
 
 
 def apply_letterhead(doc: pymupdf.Document, selected: Letterhead, *, preserve_page_size=False, verify=True) -> None:
-    known = {load_letterhead(choice["value"]).digest for choice in background_choices() if choice["available"]}
+    known = {load_letterhead(kind).digest for kind, (_, path, checksum) in TEMPLATES.items()
+             if checksum and path.is_file()}
     remove = {}
     for index, page in enumerate(doc):
         if not preserve_page_size:
             _check_page_size(page)
         elif page.rotation:
-            raise CertificateError("El PDF debe tener sus páginas sin giro para colocar el fondo y el QR.")
+            raise CertificateError("El PDF debe tener sus páginas sin giro para colocar el fondo.")
         for info in page.get_image_info(hashes=True, xrefs=True):
             if info["digest"] in known:
                 if not info["xref"]:
@@ -124,19 +129,19 @@ def verify_letterhead(doc: pymupdf.Document, selected: Letterhead, pages: tuple[
         images = page.get_image_info(hashes=True, xrefs=True)
         matches = [info for info in images if info["digest"] == selected.digest]
         if len(matches) != 1:
-            raise CertificateError(f"La página {index + 1} no tiene exactamente un fondo oficial. No se emitirá el certificado.")
+            raise CertificateError(f"La página {index + 1} no tiene exactamente un fondo oficial. No se generó el PDF.")
         image = matches[0]
         if (image["width"], image["height"]) != (selected.width, selected.height):
-            raise CertificateError("La resolución del fondo oficial cambió. No se emitirá el certificado.")
+            raise CertificateError("La resolución del fondo oficial cambió. No se generó el PDF.")
         area = pymupdf.Rect(image["bbox"])
         if any(abs(actual - expected) > POSITION_TOLERANCE for actual, expected in zip(area, page.rect)):
-            raise CertificateError(f"El fondo de la página {index + 1} está desfasado o incompleto. No se emitirá el certificado.")
+            raise CertificateError(f"El fondo de la página {index + 1} está desfasado o incompleto. No se generó el PDF.")
         if any(info["digest"] != selected.digest and _opaque_page_image(info, page) for info in images):
             raise CertificateError(f"Una imagen tapa el fondo de la página {index + 1}. Revisa la plantilla.")
         paint = page.get_bboxlog()
         if not paint or paint[0][0] != "fill-image" or any(
                 abs(actual - expected) > POSITION_TOLERANCE for actual, expected in zip(paint[0][1], area)):
-            raise CertificateError(f"El fondo de la página {index + 1} no está detrás del contenido. No se emitirá el certificado.")
+            raise CertificateError(f"El fondo de la página {index + 1} no está detrás del contenido. No se generó el PDF.")
         if any(drawing.get("fill") is not None and drawing.get("fill_opacity", 1) >= 0.99
                and drawing["rect"].get_area() > page.rect.get_area() * 0.9 for drawing in page.get_drawings()):
             raise CertificateError(f"El contenido de la página {index + 1} tapa el fondo completo. Revisa la plantilla.")

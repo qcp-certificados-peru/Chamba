@@ -20,10 +20,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.pdf import CertificateError, normalized_code, CODE, CODE_PATTERN, MAX_CODE_LENGTH, CODE_ERROR
 from app.documents import prepare_document
-from app.pdf_reports import is_technical_report, PDF_MODES, PDF_MODE_ERROR
+from app.pdf_reports import classify_pdf, resolve_pdf_mode, PDF_MODES, PDF_MODE_ERROR
 from app.excel import inspect_excel
 from app.storage import DriveStorage, LocalStorage, StorageError, storage_from_environment
-from app.backgrounds import background_choices, require_background_type
+from app.backgrounds import REPORT_BACKGROUND, background_choices, require_background_type
 from app.uploads import InspectionCache
 from app.processing import Emissions, ProcessingBusy, MAX_ACTIVE_CERTIFICATES, conversion_workers
 
@@ -61,7 +61,8 @@ class RequestGuard:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        is_upload = scope["method"] == "POST" and scope["path"] in {"/api/certificates", "/api/excel/inspect"}
+        is_upload = scope["method"] == "POST" and scope["path"] in {
+            "/api/certificates", "/api/excel/inspect", "/api/pdf/inspect"}
         if not is_upload:
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
@@ -272,6 +273,25 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
         return RedirectResponse(url, status_code=303,
                                 headers={"Cache-Control": "no-store"})
 
+    async def run_job(operation):
+        try:
+            return await app.state.processing.run(operation)
+        except ProcessingBusy:
+            raise HTTPException(429, "Ya hay tres archivos en preparación. Espera a que termine uno e inténtalo de nuevo.",
+                                headers={"Retry-After": "5"}) from None
+        except CertificateError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/pdf/inspect")
+    async def inspect_pdf(pdf: UploadFile = File(...)):
+        filename_safe(pdf.filename)
+        data = await read_upload(pdf, MAX_PDF_BYTES)
+
+        async def inspect():
+            return await asyncio.get_running_loop().run_in_executor(app.state.executor, classify_pdf, data)
+
+        return {"kind": await run_job(inspect)}
+
     @app.post("/api/certificates", status_code=201)
     async def create_certificate(response: Response, excel: UploadFile | None = File(None), pdf: UploadFile | None = File(None), codigoCorrecto: str = Form(""),
                                  firma: UploadFile | None = File(None), tipoCertificado: str = Form(""),
@@ -286,7 +306,7 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
         source_type = "xlsx" if excel or excelToken else "pdf"
         if modoPdf not in PDF_MODES or (source_type != "pdf" and modoPdf != "auto"):
             raise HTTPException(422, PDF_MODE_ERROR)
-        pdf_only=source_type=='pdf' and bool(tipoCertificado)
+        pdf_only = source_type == "pdf" and bool(tipoCertificado)
         if pdf_only:
             codigoCorrecto=''
         if excelToken:
@@ -319,7 +339,7 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
                 from app.excel_footers import entered_footer
                 entered_footer(codigoFormato,versionFormato)
                 layout = await asyncio.to_thread(inspect_excel, data)
-                if layout.needs_background:
+                if layout.needs_background or tipoCertificado == REPORT_BACKGROUND:
                     require_background_type(tipoCertificado)
             except CertificateError as exc:
                 raise HTTPException(422, str(exc)) from exc
@@ -341,7 +361,7 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
                 allocated = perf_counter()
                 result = await asyncio.get_running_loop().run_in_executor(
                     app.state.executor, prepare_document, data, source_type, codigoCorrecto, verification_url, signature,
-                    tipoCertificado, codigoFormato, versionFormato, modoPdf)
+                    tipoCertificado, codigoFormato, versionFormato, "certificate" if source_type == "pdf" else "auto")
                 processed = perf_counter()
                 named_code = CODE.search(source_name or "")
                 if named_code and result.final_code and named_code[0].upper() != result.final_code:
@@ -384,21 +404,21 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
         async def queued_issue():
             if source_type == "pdf":
                 loop = asyncio.get_running_loop()
-                report = modoPdf == "background"
-                if modoPdf == "auto":
-                    report = await loop.run_in_executor(app.state.executor, is_technical_report, data)
-                if report:
-                    try:
-                        require_background_type(tipoCertificado)
-                        result = await loop.run_in_executor(
-                            app.state.executor, prepare_document, data, "pdf", "", "", None,
-                            tipoCertificado, "", "", "background")
-                    except CertificateError as exc:
-                        raise HTTPException(422, str(exc)) from exc
+                # Inspect the actual upload again. A browser preview must never
+                # authorize allocation of a certificate for an ambiguous PDF.
+                mode = modoPdf
+                if mode == "auto":
+                    mode = await loop.run_in_executor(app.state.executor, resolve_pdf_mode, data)
+                if mode in {"report", "background"}:
+                    result = await loop.run_in_executor(
+                        app.state.executor, prepare_document, data, "pdf", "", "", None,
+                        tipoCertificado, "", "", mode)
                     # Direct download: no publication ID, QR, storage or Drive calls.
                     return Response(result.data, media_type="application/pdf", headers={
                         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}",
                         "X-Processing-Mode": "background-only",
+                        "X-Pdf-Kind": mode,
+                        "X-Background-Pages": str(len(result.background_pages)),
                     })
             if isinstance(store, DriveStorage):
                 # Every browser uses the same corporate OAuth account. Keep
@@ -408,11 +428,7 @@ def create_app(storage_dir: Path | None = None, public_url: str | None = None,
                     return await issue()
             return await issue()
 
-        try:
-            return await app.state.processing.run(queued_issue)
-        except ProcessingBusy:
-            raise HTTPException(429, "Ya hay tres archivos en preparación. Espera a que termine uno e inténtalo de nuevo.",
-                                headers={"Retry-After": "5"}) from None
+        return await run_job(queued_issue)
 
     @app.post("/api/excel/inspect")
     async def inspect_workbook(excel: UploadFile = File(...)):

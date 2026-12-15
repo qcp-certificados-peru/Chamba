@@ -3,6 +3,9 @@ const $ = (id) => document.getElementById(id);
 let files = [];
 let busy = false;
 let ready = false;
+let canPublish = false;
+let zipping = false;
+const maxBatchSize = 50;
 const codes = new Map();
 const certificateTypes = new Map();
 const pdfModes = new Map();
@@ -12,23 +15,51 @@ const batchLinks = new Map();
 let batchPositions = new WeakMap();
 let nextBatchPosition = 0;
 let inspectionQueue = Promise.resolve();
-let reportDownloads = [];
+const directDownloads = new Map();
 let backgrounds = [];
 let certificateCodePattern = "";
 let maxCodeLength = 40;
 
-function needsBackground(file) {
-  return /\.pdf$/i.test(file.name) || /\.xls[xm]$/i.test(file.name) && layouts.get(file)?.data?.needsBackground === true;
+function pdfKind(file) {
+  const mode = pdfModes.get(file) || "auto";
+  return mode === "auto" ? layouts.get(file)?.data?.kind : mode;
 }
 
-function hasBackground(file) {
-  if (/\.xls[xm]$/i.test(file.name) && !layouts.get(file)?.data) return false;
+function needsBackground(file) {
+  if (/\.pdf$/i.test(file.name)) return ["certificate", "background"].includes(pdfKind(file));
+  return layouts.get(file)?.data?.needsBackground === true;
+}
+
+function canPrepare(file) {
+  if (!layouts.get(file)?.data) return false;
+  if (/\.pdf$/i.test(file.name)) {
+    const kind = pdfKind(file);
+    if (kind === "report") return true;
+    if (kind !== "certificate" && kind !== "background") return false;
+    if (kind === "certificate" && !canPublish) return false;
+  } else if (!canPublish) return false;
   return !needsBackground(file) || backgrounds.some((option) =>
     option.available && option.value === certificateTypes.get(file));
 }
 
 function updateSubmitState() {
-  $("submit").disabled = busy || !ready || files.length === 0 || files.some((file) => !hasBackground(file));
+  const checking = files.filter(file => layouts.get(file)?.pending).length;
+  const count = files.filter(canPrepare).length;
+  const pending = files.length - count;
+  $("submit").disabled = busy || zipping || !ready || checking > 0 || !count;
+  const status = $("selection-status");
+  if (checking) status.textContent = `Revisados ${files.length - checking} de ${files.length}`;
+  else if (pending) status.textContent = `${count} ${count === 1 ? "listo" : "listos"} · ${pending} ${pending === 1 ? "pendiente" : "pendientes"}`;
+  else status.textContent = "Todo listo";
+  if (busy) return;
+  let label = "Preparar lote";
+  if (checking) label = "Revisando archivos…";
+  else if (pending && count) label = `Preparar ${count} ${count === 1 ? "archivo listo" : "archivos listos"}`;
+  else if (files.some(file => batchPositions.has(file))) label = "Preparar archivos pendientes";
+  const arrow = document.createElement("span");
+  arrow.textContent = "→";
+  arrow.setAttribute("aria-hidden", "true");
+  $("submit").replaceChildren(document.createTextNode(label), arrow);
 }
 
 function message(text) {
@@ -37,6 +68,7 @@ function message(text) {
 }
 
 function renderFiles() {
+  const scrollTop = $("file-list").scrollTop;
   $("file-list").replaceChildren();
   $("selection-summary").hidden = files.length === 0;
   $("file-count").textContent = `${files.length} ${files.length === 1 ? "archivo seleccionado" : "archivos seleccionados"}`;
@@ -61,8 +93,9 @@ function renderFiles() {
     remove.addEventListener("click", () => { codes.delete(file); pdfModes.delete(file); certificateTypes.delete(file); layouts.delete(file); formatFooters.delete(file); files.splice(index, 1); renderFiles(); });
     top.append(name, remove);
     row.append(top);
-    if (/\.xls[xm]$/i.test(file.name)) {
-      const layout = layouts.get(file);
+    const layout = layouts.get(file);
+    if (layout?.error) row.className += " needs-review";
+    if (!isPdf || layout?.error) {
       const status = document.createElement("small");
       status.className = "background-hint";
       status.textContent = layout?.error || (layout?.data ?
@@ -75,22 +108,28 @@ function renderFiles() {
         retry.className = "remove";
         retry.textContent = "Revisar de nuevo";
         retry.disabled = busy;
-        retry.addEventListener("click", () => inspectFile(file));
+        retry.addEventListener("click", () => { inspectFile(file); renderFiles(); });
         row.append(retry);
       }
     }
-    if (isPdf) {
-      const modeLabel = document.createElement("label");
-      modeLabel.className = "code-label type-label";
-      modeLabel.textContent = "¿Qué quieres hacer con este PDF?";
+    if (isPdf && !layout?.error) {
+      const kind = pdfKind(file);
+      const autoLabel = {
+        report: "Informe técnico · automático",
+        certificate: "Certificado · automático",
+        review: "Por revisar · elige el tipo",
+      }[layout?.data?.kind] || "Revisando el contenido…";
+      if (kind === "review") row.className += " needs-review";
       const mode = document.createElement("select");
       mode.id = `pdf-mode-${index}`;
+      mode.setAttribute("aria-label", "Tipo de PDF de " + file.name);
       mode.className = "code-input pdf-mode-select";
-      mode.disabled = busy;
+      mode.disabled = busy || layout?.pending;
       for (const [value, text] of [
-        ["auto", "Automático · reconocer informe o certificado"],
-        ["background", "Solo fondo · sin QR ni guardado en Drive"],
-        ["certificate", "Certificado · fondo, QR y guardado en Drive"],
+        ["auto", autoLabel],
+        ["report", "Informe técnico · sin QR"],
+        ["certificate", "Certificado · con QR"],
+        ["background", "Solo fondo · otro membrete"],
       ]) {
         const option = document.createElement("option");
         option.value = value;
@@ -99,8 +138,13 @@ function renderFiles() {
       }
       mode.value = pdfModes.get(file) || "auto";
       mode.addEventListener("change", () => { pdfModes.set(file, mode.value); renderFiles(); });
-      modeLabel.htmlFor = mode.id;
-      row.append(modeLabel, mode);
+      row.append(mode);
+      if (kind === "review") {
+        const note = document.createElement("small");
+        note.className = "background-hint";
+        note.textContent = "No hay un título claro o hay señales contradictorias. El archivo quedará pendiente hasta que elijas el tipo.";
+        row.append(note);
+      }
     }
     if (needsBackground(file)) {
       const typeLabel = document.createElement("label");
@@ -109,7 +153,6 @@ function renderFiles() {
       const select = document.createElement("select");
       select.id = `type-${index}`;
       select.className = "code-input type-select";
-      select.required = true;
       select.disabled = busy;
       const placeholder = document.createElement("option");
       placeholder.value = "";
@@ -131,12 +174,9 @@ function renderFiles() {
       row.append(typeLabel, select);
       const hint = document.createElement("small");
       hint.className = "background-hint";
-      const mode = pdfModes.get(file) || "auto";
-      hint.textContent = isPdf ? (mode === "background"
-        ? "Solo añadiremos el fondo. Descarga directa, sin QR ni guardado en Drive; el título del PDF puede ser cualquiera."
-        : mode === "certificate"
-          ? "Conservamos el proceso del certificado: fondo y QR junto a «Escanee este QR», con guardado en Drive."
-          : "Reconocemos informes de mantenimiento, calibración o calificación. Si tu informe no se reconoce, elige Solo fondo; no necesita QR.") :
+      hint.textContent = isPdf ? (pdfKind(file) === "background"
+        ? "Descarga individual sin QR ni Drive. Para incluirlo en el ZIP, elige Informe técnico."
+        : "Elige el fondo para emitir el certificado con su QR junto a «Escanee este QR».") :
         "Conservaremos los formatos existentes. Este fondo solo se añadirá a las hojas que no tengan uno.";
       row.append(hint);
     }
@@ -196,25 +236,28 @@ function renderFiles() {
     }
     $("file-list").append(row);
   });
+  $("file-list").scrollTop = scrollTop;
   updateSubmitState();
 }
 
 function inspectFile(file) {
   layouts.set(file, { pending: true });
-  renderFiles();
   inspectionQueue = inspectionQueue.then(async () => {
     if (!files.includes(file)) return;
     try {
       const form = new FormData();
-      form.append("excel", file);
-      const response = await fetch("/api/excel/inspect", { method: "POST", body: form });
+      const type = /\.pdf$/i.test(file.name) ? "pdf" : "excel";
+      form.append(type, file);
+      const response = await fetch(`/api/${type}/inspect`, { method: "POST", body: form });
       const result = await response.json();
-      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "No se pudo revisar el Excel.");
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "No se pudo revisar el archivo.");
       if (files.includes(file)) layouts.set(file, { data: result });
     } catch (error) {
       if (files.includes(file)) layouts.set(file, { error: error instanceof TypeError ? "No se pudo conectar. Revisa tu conexión y vuelve a intentar." : error.message });
     }
-    renderFiles();
+    // Avoid replacing every control on each response in a long queue.
+    if (files.some(item => layouts.get(item)?.pending)) updateSubmitState();
+    else renderFiles();
   });
 }
 
@@ -224,10 +267,10 @@ function addFiles(incoming) {
   for (const file of incoming) {
     if (!/\.(xlsx|xlsm|pdf)$/i.test(file.name)) { errors.push(`${file.name}: selecciona un Excel .xlsx, .xlsm o un PDF.`); continue; }
     if (file.size > 15 * 1024 * 1024) { errors.push(`${file.name}: supera los 15 MB.`); continue; }
-    if (files.length >= 20) { errors.push("El lote admite hasta 20 archivos."); break; }
+    if (files.length >= maxBatchSize) { errors.push(`El lote admite hasta ${maxBatchSize} archivos.`); break; }
     if (files.some((other) => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified)) continue;
     files.push(file);
-    if (/\.xls[xm]$/i.test(file.name)) inspectFile(file);
+    inspectFile(file);
   }
   message(errors.join(" "));
   renderFiles();
@@ -243,37 +286,71 @@ for (const eventName of ["dragleave", "drop"]) {
 }
 dropzone.addEventListener("drop", (event) => addFiles(event.dataTransfer.files));
 
+function orderedValues(map) {
+  return [...map].sort(([a], [b]) => a - b).map(([, value]) => value);
+}
+
+function reportsForZip() {
+  return orderedValues(directDownloads).filter(item => item.kind === "report");
+}
+
 function updateBatchExport() {
-  if (!$("batch-export")) return;
+  const count = reportsForZip().length;
+  $("report-export").hidden = count === 0;
+  $("download-reports").disabled = busy || zipping || !count;
+  $("report-export-summary").textContent = zipping ? "Creando el ZIP…" :
+    `${count} ${count === 1 ? "informe preparado" : "informes preparados"} · Un PDF por informe en un solo ZIP.`;
   $("batch-export").hidden = batchLinks.size === 0;
   $("download-links").disabled = busy || batchLinks.size === 0;
   $("batch-export-summary").textContent = `${batchLinks.size} ${batchLinks.size === 1 ? "PDF con enlace de Drive" : "PDF con enlaces de Drive"}. Solo incluye documentos preparados correctamente.`;
 }
 
-$("download-links")?.addEventListener("click", () => {
+function downloadBlob(blob, filename) {
+  const download = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  download.href = url;
+  download.download = filename;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+$("download-reports").addEventListener("click", async () => {
+  const reports = reportsForZip();
+  if (busy || zipping || !reports.length) return;
+  zipping = true;
+  updateBatchExport();
+  updateSubmitState();
+  try {
+    downloadBlob(await window.QCPZip.reports(reports), "Informes_tecnicos_Quality.zip");
+  } catch {
+    message("No se pudo crear el ZIP. Vuelve a intentarlo o descarga los informes individualmente.");
+  } finally {
+    zipping = false;
+    updateBatchExport();
+    updateSubmitState();
+  }
+});
+
+$("download-links").addEventListener("click", () => {
   if (busy || !batchLinks.size) return;
   try {
-    const rows = [...batchLinks].sort(([a], [b]) => a - b).map(([, row]) => row);
-    const url = URL.createObjectURL(window.QCPLinksExcel.create(rows));
-    const download = document.createElement("a");
-    download.href = url;
-    download.download = "Enlaces_certificados.xlsx";
-    document.body.append(download);
-    download.click();
-    download.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    downloadBlob(window.QCPLinksExcel.create(orderedValues(batchLinks)), "Enlaces_certificados.xlsx");
   } catch {
     message("No se pudo generar el Excel de enlaces. Vuelve a pulsar Descargar Excel de enlaces.");
   }
 });
 
 function addResult(file, result, error) {
-  const isReport = result?.processingMode === "background-only";
+  const direct = result?.processingMode === "background-only";
   const card = document.createElement("article");
   card.className = `result-card${error ? " failed" : ""}`;
   const label = document.createElement("div");
   label.className = `result-label${error ? " failed" : ""}`;
-  label.textContent = error ? "NO SE PUDO PROCESAR" : isReport ? "INFORME PREPARADO" : "CERTIFICADO PREPARADO";
+  if (error) label.textContent = "NO SE PUDO PROCESAR";
+  else if (direct) label.textContent = result.kind === "report" ? "INFORME PREPARADO" : "PDF PREPARADO";
+  else label.textContent = "CERTIFICADO PREPARADO";
   const title = document.createElement("strong");
   title.textContent = file.name;
   card.append(label, title);
@@ -283,10 +360,15 @@ function addResult(file, result, error) {
     card.append(detail);
   } else {
     const detail = document.createElement("p");
-    detail.textContent = isReport ? "Solo fondo · descarga directa · sin guardarse en Drive" : result.sourceType === "pdf" && result.backgroundVerified ? `${result.finalCode || "PDF"} · QR y fondo` :
+    detail.textContent = direct ? "Descarga directa · sin QR nuevo ni guardado en Drive" : result.sourceType === "pdf" && result.backgroundVerified ? `${result.finalCode || "PDF"} · QR y fondo` :
       `${result.finalCode || "Sin código único detectado"} · ${result.signatureIncluded ? "Con imagen de firma" : "Sin firma añadida"}`;
     card.append(detail);
-    if (result.formatPreserved) {
+    if (result.kind === "report") {
+      const notice = document.createElement("p");
+      notice.className = "background-confirmation";
+      notice.textContent = `INFORME TÉCNICO · Fondo verificado en ${result.pages} ${result.pages === 1 ? "página" : "páginas"}`;
+      card.append(notice);
+    } else if (result.formatPreserved) {
       const preserved = document.createElement("p");
       preserved.className = "background-confirmation";
       preserved.textContent = result.sourceType === "pdf" ? "Contenido y páginas del PDF conservados" : "Formato del Excel conservado · sin añadir otro fondo";
@@ -316,9 +398,9 @@ function addResult(file, result, error) {
     actions.className = "actions";
     const download = document.createElement("a");
     download.href = result.downloadUrl;
-    if (isReport) download.download = result.filename;
+    if (direct) download.download = result.filename;
     download.textContent = "Descargar PDF ↓";
-    if (isReport) {
+    if (direct) {
       actions.append(download);
       card.append(actions);
       $("result-list").append(card);
@@ -360,12 +442,11 @@ function addResult(file, result, error) {
 
 $("certificate-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (busy || !ready || !files.length) return;
-  if (files.some((file) => !hasBackground(file))) {
-    return message("Elige el fondo de cada PDF y espera la revisión del formato de los Excel.");
-  }
-  const signature = files.some((file) => /\.xls[xm]$/i.test(file.name)) ? $("signature").files[0] : undefined;
-  if (files.some((file) => { const footer = formatFooters.get(file); return footer && Boolean(footer.code.trim()) !== Boolean(footer.version.trim()); })) {
+  if (busy || zipping || !ready || files.some(file => layouts.get(file)?.pending)) return;
+  const batch = files.filter(canPrepare);
+  if (!batch.length) return;
+  const signature = batch.some((file) => /\.xls[xm]$/i.test(file.name)) ? $("signature").files[0] : undefined;
+  if (batch.some((file) => { const footer = formatFooters.get(file); return footer && Boolean(footer.code.trim()) !== Boolean(footer.version.trim()); })) {
     return message("Completa el código y la versión del formato, o deja ambos vacíos para conservar lo disponible en el Excel.");
   }
   if (signature && (signature.size > 2 * 1024 * 1024 || !/\.(png|jpe?g)$/i.test(signature.name))) {
@@ -382,8 +463,8 @@ $("certificate-form").addEventListener("submit", async (event) => {
     $("result-list").querySelectorAll(".failed").forEach((card) => card.remove());
   } else {
     batchLinks.clear();
-    for (const url of reportDownloads) URL.revokeObjectURL(url);
-    reportDownloads = [];
+    for (const item of directDownloads.values()) URL.revokeObjectURL(item.downloadUrl);
+    directDownloads.clear();
     batchPositions = new WeakMap();
     nextBatchPosition = 0;
     $("result-list").replaceChildren();
@@ -395,9 +476,7 @@ $("certificate-form").addEventListener("submit", async (event) => {
   }
   updateBatchExport();
   $("results").hidden = false;
-  const failed = [];
-  const batch = [...files];
-  let completed = 0;
+  const completed = new Set();
   try {
     for (const [index, file] of batch.entries()) {
       const started = Date.now();
@@ -411,7 +490,7 @@ $("certificate-form").addEventListener("submit", async (event) => {
       const isExcel = /\.xls[xm]$/i.test(file.name);
       const uploadToken = layouts.get(file)?.data?.uploadToken;
       if (uploadToken) form.append("excelToken", uploadToken);
-      else form.append(/\.xls[xm]$/i.test(file.name) ? "excel" : "pdf", file);
+      else form.append(isExcel ? "excel" : "pdf", file);
       if (isExcel) form.append("codigoCorrecto", (codes.get(file) || "").trim());
       else form.append("modoPdf", pdfModes.get(file) || "auto");
       if (needsBackground(file)) form.append("tipoCertificado", certificateTypes.get(file));
@@ -432,10 +511,11 @@ $("certificate-form").addEventListener("submit", async (event) => {
         }
         let result;
         if (response.ok && response.headers.get("X-Processing-Mode") === "background-only") {
-          const url = URL.createObjectURL(await response.blob());
-          reportDownloads.push(url);
+          const blob = await response.blob();
           result = { sourceType: "pdf", processingMode: "background-only", filename: file.name,
-            downloadUrl: url, formatPreserved: true, warnings: [] };
+            kind: response.headers.get("X-Pdf-Kind"), pages: Number(response.headers.get("X-Background-Pages")),
+            downloadUrl: URL.createObjectURL(blob), blob, formatPreserved: true, warnings: [] };
+          directDownloads.set(batchPositions.get(file), result);
         } else {
           result = await response.json();
         }
@@ -449,26 +529,22 @@ $("certificate-form").addEventListener("submit", async (event) => {
         certificateTypes.delete(file);
         layouts.delete(file);
         formatFooters.delete(file);
-        completed++;
+        completed.add(file);
       } catch (error) {
-        failed.push(file);
         addResult(file, null, error instanceof TypeError ? "No se pudo conectar con el portal. Revisa tu conexión e inténtalo de nuevo." : error.message);
       } finally {
         clearInterval(timer);
       }
     }
   } finally {
-    files = failed;
+    files = files.filter(file => !completed.has(file));
     busy = false;
-    if (!failed.length) batchPositions = new WeakMap();
+    if (!files.length) batchPositions = new WeakMap();
     updateBatchExport();
     $("document-files").disabled = false;
-    $("signature").disabled = false;
-    const arrow = document.createElement("span");
-    arrow.textContent = "→";
-    arrow.setAttribute("aria-hidden", "true");
-    $("submit").replaceChildren(document.createTextNode(failed.length ? "Reintentar archivos pendientes" : "Preparar certificados"), arrow);
-    $("progress").textContent = `${completed} de ${batch.length} documentos preparados.${failed.length ? " Los archivos pendientes siguen seleccionados." : " Ya puedes descargarlos."}`;
+    $("signature").disabled = !canPublish;
+    $("progress").textContent = `${completed.size} de ${batch.length} documentos preparados.` +
+      (files.length ? " Pendientes de revisión o reintento · " + files.map(file => file.name).join(", ") : " Ya puedes descargarlos.");
     renderFiles();
   }
 });
@@ -482,13 +558,14 @@ async function initialize() {
     certificateCodePattern = config.certificateCodePattern;
     maxCodeLength = config.maxCodeLength;
     $("local-notice").hidden = !config.localMode;
-    ready = config.uploadsEnabled === true;
-    $("setup-notice").hidden = ready;
-    if (!ready && config.storageBackend === "drive") {
-      $("setup-notice").textContent = "La conexión con Google Drive está pendiente. Contacta al administrador para habilitar la preparación de certificados.";
+    ready = true;
+    canPublish = config.uploadsEnabled === true;
+    $("setup-notice").hidden = canPublish;
+    if (!canPublish) {
+      $("setup-notice").textContent = "Puedes preparar informes y PDF de solo fondo. La emisión de certificados espera la conexión con Drive.";
     }
-    $("document-files").disabled = !ready;
-    $("signature").disabled = !ready;
+    $("document-files").disabled = false;
+    $("signature").disabled = !canPublish;
     renderFiles();
   } catch {
     message("No se pudo iniciar el portal. Recarga la página para volver a intentarlo.");
