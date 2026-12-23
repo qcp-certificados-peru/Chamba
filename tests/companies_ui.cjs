@@ -116,6 +116,15 @@ async function scenario(ready, { dropped = false, excel = false, retryUpload = f
   get("result-list").append(qualityResult);
   vm.runInNewContext(source, context, { filename: "companies.js" });
   assert.equal(get("holiday-greeting").hidden, !december);
+  assert.equal(get("holiday-snow").hidden, !december);
+  if (december) {
+    await get("snow-toggle").fire("click");
+    assert.equal(get("holiday-snow").hidden, true);
+    assert.equal(get("snow-toggle").textContent, "Activar nieve");
+    await get("snow-toggle").fire("click");
+    assert.equal(get("holiday-snow").hidden, false);
+    assert.equal(get("snow-toggle").textContent, "Pausar nieve");
+  }
 
   let qualityNavigationPrevented = false;
   await prepareLink.fire("click", { preventDefault() { qualityNavigationPrevented = true; } });

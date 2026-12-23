@@ -245,6 +245,12 @@
   const greeting = byId("holiday-greeting");
   if (greeting) {
     const month = new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", month: "numeric" });
-    greeting.hidden = month.format(Date.now()) !== "12";
+    const snow = byId("holiday-snow");
+    const toggle = byId("snow-toggle");
+    greeting.hidden = snow.hidden = month.format(Date.now()) !== "12";
+    toggle.addEventListener("click", () => {
+      snow.hidden = !snow.hidden;
+      toggle.textContent = snow.hidden ? "Activar nieve" : "Pausar nieve";
+    });
   }
 })();

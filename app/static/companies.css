@@ -33,7 +33,7 @@
 .starlab-workspace .upload-limits { flex-wrap: wrap; }
 body.company-starlab .corporate-link { display: none; }
 
-/* The December scene stays inside the company selector, away from the forms. */
+/* The greeting stays still. Only the snow behind the page moves. */
 #holiday-greeting {
   position: relative;
   flex: none;
@@ -56,28 +56,84 @@ body.company-starlab .corporate-link { display: none; }
   color: #ffe3ac;
   text-shadow: 0 0 20px #f5c67540;
 }
-#holiday-greeting::before, #holiday-greeting::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+#snow-toggle, #holiday-snow { display: none; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  #snow-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    position: absolute;
+    left: 30%;
+    bottom: 1%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+    border: 1px solid #3f615f;
+    background: #0a2026;
+    border-radius: 20px;
+    color: #c3dfde;
+    font-size: 11px;
+    padding: 4px 11px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  #snow-toggle:hover { color: var(--ink); border-color: var(--mint); }
+  #snow-toggle::before {
+    content: "";
+    width: 7px;
+    height: 9px;
+    box-sizing: border-box;
+    border-inline: 2px solid var(--mint);
+  }
+  #holiday-snow[hidden] ~ .layout #snow-toggle::before {
+    border: 5px solid transparent;
+    border-left: 8px solid var(--mint);
+    border-right: 0;
+  }
+  .portal-home { isolation: isolate; }
+  #holiday-snow {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+  }
+  /* Slide by one tile per cycle. The slight tilt staggers adjacent tiles. */
+  #holiday-snow::before, #holiday-snow::after {
+    content: "";
+    --fall: 320px;
+    --tilt: 6deg;
+    --overhang: calc(6vw + 3px);
+    position: absolute;
+    inset: calc(-1 * var(--fall) - var(--overhang)) -24px calc(-1 * var(--overhang));
+    background: url("/static/nieve.svg") center top / auto var(--fall) repeat;
+    opacity: .7;
+    animation: snowfall 8s linear infinite;
+  }
+  #holiday-snow::after {
+    --fall: 224px;
+    --tilt: -5deg;
+    background-position: 57px 90px;
+    opacity: .36;
+    animation-duration: 12s;
+    animation-delay: -5s;
+  }
+  @keyframes snowfall {
+    from { transform: translate3d(0, 0, 0) skewY(var(--tilt)); }
+    25% { transform: translate3d(15px, calc(var(--fall) * .25), 0) skewY(var(--tilt)); }
+    75% { transform: translate3d(-15px, calc(var(--fall) * .75), 0) skewY(var(--tilt)); }
+    to { transform: translate3d(0, var(--fall), 0) skewY(var(--tilt)); }
+  }
+  /* Let the background show through the large surfaces. Inputs stay opaque. */
+  #holiday-snow:not([hidden]) ~ .site-header { background-color: #0a1d21ad; }
+  #holiday-snow:not([hidden]) ~ .layout .company-card { background-color: #153036a6; }
+  #holiday-snow:not([hidden]) ~ .layout .hero { background-color: #10353e96; }
+  #holiday-snow:not([hidden]) ~ .layout .hero::after { opacity: .75; }
+  #holiday-snow:not([hidden]) ~ .layout .upload-panel { background-color: #122930e0; }
 }
-#holiday-greeting::before {
-  background: radial-gradient(circle at 75% 12%, #fffadf 0, #ffca5260 1.4%, transparent 8%);
-}
-#holiday-greeting::after {
-  background-image: radial-gradient(circle at 18% 22%, #e7fff5 1px, transparent 1.5px),
-    radial-gradient(circle at 78% 84%, #fff3caa1 1px, transparent 1.5px),
-    radial-gradient(circle at 41% 67%, #bdeae890 .7px, transparent 1.2px);
-  background-size: 27% 82%, 22% 53%, 15% 44%;
-  mask-image: linear-gradient(90deg, transparent, black 18%, black 91%, transparent),
-    linear-gradient(transparent, black 20%, black 78%, transparent);
-  mask-composite: intersect;
-}
-@media (prefers-reduced-motion: no-preference) {
-  #holiday-greeting::before { animation: starlight 2.4s ease-in-out 2; }
-  #holiday-greeting::after { animation: snowfall 5s linear; }
-  @keyframes starlight { 50% { opacity: .2; } }
-  @keyframes snowfall { from { background-position: -3cqw -82%, 2cqw -53%, -2cqw -44%; } }
+@media (max-width: 760px), (min-resolution: 2dppx), (min-width: 2000px) {
+  #holiday-snow::after { content: none; }
 }
 @media (max-width: 950px) {
   .company-intro { flex-direction: column; align-items: stretch; }
