@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 160" fill="none">
+  <defs>
+    <radialGradient id="sky">
+      <stop stop-color="#256153" stop-opacity=".65"/><stop offset="1" stop-color="#0a3736" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fff8be"/><stop offset=".22" stop-color="#ffdd78"/><stop offset="1" stop-color="#e89424" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pine" x2=".9" y2=".45">
+      <stop stop-color="#91e9bd"/><stop offset=".45" stop-color="#2d996f"/><stop offset="1" stop-color="#0b5148"/>
+    </linearGradient>
+    <linearGradient id="snow">
+      <stop stop-color="#73bbac" stop-opacity="0"/><stop offset=".64" stop-color="#98ddcc"/><stop offset="1" stop-color="#539289" stop-opacity="0"/>
+    </linearGradient>
+    <path id="fir" d="M0-78L-10-53l5-2-12 23 7-3-15 25 22-3L-3 0H3v-13l21 3-14-25 7 3L5-55l5 2Z"/>
+    <path id="spark" d="M0-7Q.8-.7 5 0Q.7.7 0 7Q-.8.7-5 0Q-.8-.7 0-7" fill="#ffe8a6"/>
+    <g id="bulb">
+      <circle r="6" fill="url(#light)" opacity=".85"/><circle r="1.45" fill="#fff8c8"/>
+    </g>
+    <g id="berry">
+      <circle r="3.6" fill="#ba2d40"/><circle cy="-.8" r="3" fill="#ff5961"/><circle cx="-1" cy="-1.6" r="1" fill="#ffc4ad"/>
+    </g>
+    <g id="present">
+      <path d="M-13-15H13V0H-13Z" fill="currentColor"/>
+      <path d="M6-15H13V0H6Z" fill="#071519" opacity=".24"/>
+      <path d="M-14-19H14V-14H-14Z" fill="currentColor"/>
+      <path d="M-14-14H14" stroke="#092224" opacity=".5"/>
+      <path d="M-4-19H0V0H-4Z" fill="#ffd582"/>
+      <path d="M-2-19C-17-20-9-30-2-19 5-31 11-20-2-19Z" stroke="#ffdb8e" stroke-width="1.8"/>
+    </g>
+  </defs>
+
+  <ellipse cx="302" cy="88" rx="228" ry="89" fill="url(#sky)"/>
+  <g fill="#103b3a">
+    <use xlink:href="#fir" transform="translate(240 137) scale(.46)"/>
+    <use xlink:href="#fir" transform="translate(275 137) scale(.92)"/>
+    <use xlink:href="#fir" transform="translate(309 137) scale(.68)"/>
+    <use xlink:href="#fir" transform="translate(416 135) scale(1.13)"/>
+    <use xlink:href="#fir" transform="translate(451 136) scale(.48)"/>
+  </g>
+  <g fill="#1c5952">
+    <use xlink:href="#fir" transform="translate(257 140) scale(.59)"/>
+    <use xlink:href="#fir" transform="translate(292 145) scale(.83)"/>
+    <use xlink:href="#fir" transform="translate(434 142) scale(.85)"/>
+  </g>
+  <path d="M129 144Q221 141 264 131Q299 125 357 135T472 130L478 150H129Z" fill="url(#snow)" opacity=".42"/>
+  <path d="M191 147Q304 138 349 133T480 141Q465 157 347 156T191 147" fill="url(#snow)"/>
+
+  <!-- Garlands and ornaments on the tree. -->
+  <path d="M353 116H367V147H353Z" fill="#7b4631"/>
+  <path d="M360 51Q337 97 302 125Q311 128 325 125L318 132Q346 141 360 132Q383 140 405 130L397 126Q411 130 418 125Q381 93 360 51" fill="url(#pine)"/>
+  <path d="M319 109Q357 122 401 108L360 52Z" fill="#0b493b" opacity=".72"/>
+  <path d="M360 41Q345 73 315 102L329 100L322 108Q344 112 360 105Q386 114 400 106L393 100L405 102Q379 76 360 41" fill="url(#pine)"/>
+  <path d="M328 86Q362 98 392 86L360 39Z" fill="#074c3c" opacity=".75"/>
+  <path d="M360 26Q350 54 326 80L339 77L333 84Q366 89 386 83L382 77L394 80Q370 54 360 26" fill="url(#pine)"/>
+  <path d="M338 62Q359 75 383 63L360 30Z" fill="#094738" opacity=".74"/>
+  <path d="M360 18Q352 40 337 57L347 55L343 61Q356 64 370 60L382 57Q366 37 360 18" fill="url(#pine)"/>
+  <path d="M345 48Q357 55 371 43M338 69Q365 81 383 64M325 91Q352 105 394 84M315 113Q361 137 404 108" stroke="#f6db87" stroke-width="1.3" stroke-dasharray="1 3" stroke-linecap="round"/>
+  <use xlink:href="#bulb" x="349" y="50"/><use xlink:href="#bulb" x="368" y="46"/>
+  <use xlink:href="#bulb" x="343" y="71"/><use xlink:href="#bulb" x="361" y="74"/><use xlink:href="#bulb" x="379" y="67"/>
+  <use xlink:href="#bulb" x="333" y="94"/><use xlink:href="#bulb" x="348" y="96"/><use xlink:href="#bulb" x="371" y="93"/><use xlink:href="#bulb" x="389" y="87"/>
+  <use xlink:href="#bulb" x="321" y="116"/><use xlink:href="#bulb" x="342" y="123"/><use xlink:href="#bulb" x="366" y="123"/><use xlink:href="#bulb" x="386" y="118"/><use xlink:href="#bulb" x="401" y="110"/>
+  <use xlink:href="#berry" x="359" y="56"/><use xlink:href="#berry" x="347" y="81"/><use xlink:href="#berry" x="378" y="78"/>
+  <use xlink:href="#berry" x="333" y="106"/><use xlink:href="#berry" x="371" y="101"/><use xlink:href="#berry" x="389" y="112"/><use xlink:href="#berry" x="356" y="118"/>
+  <circle cx="360" cy="19" r="19" fill="url(#light)" opacity=".4"/>
+  <path d="M360 7L364 15L373 16L366 23L368 32L360 27L352 32L354 23L347 16L356 15Z" fill="#ffd069"/>
+  <path d="M360 7V20L373 16L364 15ZM360 20L368 32L366 23ZM360 20L352 32L360 27ZM360 20L347 16L354 23Z" fill="#fff2bf"/>
+  <use xlink:href="#present" transform="translate(323 149) scale(1.15)" color="#d74847"/>
+  <use xlink:href="#present" transform="translate(345 152) scale(.74)" color="#238378"/>
+  <use xlink:href="#present" transform="translate(398 146) scale(.94)" color="#ae353b"/>
+  <use xlink:href="#present" transform="translate(378 151) scale(.65)" color="#2e9681"/>
+
+  <g stroke="#e8b866" stroke-width=".9" opacity=".7">
+    <path d="M78 107H135M158 107H215"/>
+  </g>
+  <use xlink:href="#spark" x="146" y="107"/><use xlink:href="#spark" x="56" y="43"/>
+  <use xlink:href="#spark" x="240" y="30"/><use xlink:href="#spark" x="312" y="46"/>
+  <use xlink:href="#spark" x="397" y="39"/><use xlink:href="#spark" x="455" y="67"/>
+</svg>

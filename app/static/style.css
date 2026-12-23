@@ -122,6 +122,8 @@ input::file-selector-button { cursor: pointer; border: 0; border-radius: 4px; pa
 #file-list .file-row { min-width: 0; }
 #file-list .needs-review { border-left-color: #e6b968; }
 #file-list .needs-review .background-hint { color: #f0d49d; margin-bottom: 0; }
+.drive-check { display: flex; align-items: center; gap: 8px; margin-top: 9px; cursor: pointer; }
+.drive-check input { accent-color: var(--mint); flex-shrink: 0; width: 16px; height: 16px; }
 #selection-status { text-align: right; color: var(--mint); }
 #download-reports { width: 100%; }
 .file-row { border: 1px solid #3a5b5c; border-left: 3px solid #74b79d; border-radius: 9px; background: #0a1d22; padding: 14px; font-size: 12px; }
@@ -148,6 +150,21 @@ input::file-selector-button { cursor: pointer; border: 0; border-radius: 4px; pa
 .export-button:hover { background: #1b493b; }
 .export-button:disabled { opacity: .55; cursor: not-allowed; }
 .batch-export p { margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.zip-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#download-all, #confirm-zip, #download-all[hidden] + #report-export button { display: inline-flex; gap: 9px; align-items: center; color: var(--paper); background: var(--mint); font-weight: 700; }
+#download-all:hover, #confirm-zip:hover, #download-all[hidden] + #report-export button:hover { background: var(--accent-dark); }
+#zip-status { color: var(--ink); overflow-wrap: anywhere; }
+#zip-status:empty { display: none; }
+#zip-confirmation { width: min(530px, 92vw); max-height: 90vh; padding: 24px; background: var(--surface); border: 1px solid #80663b; border-radius: var(--radius); color: var(--ink); }
+#zip-confirmation::backdrop { background: #030c10bf; }
+#zip-confirmation h3 { margin: 0; color: #ffdc9e; font-size: 20px; }
+#zip-confirmation p { font-size: 13px; color: #d2e1df; }
+#zip-missing { max-height: 30vh; overflow: auto; padding: 12px 14px 12px 30px; background: var(--surface-deep); border-radius: 7px; font-size: 13px; overflow-wrap: anywhere; }
+#zip-missing li + li { margin-top: 6px; }
+#zip-confirmation form { margin-top: 20px; justify-content: flex-end; }
+@media (max-width: 560px) {
+  #zip-confirmation .export-button { width: 100%; justify-content: center; }
+}
 .result-card { border: 1px solid #3b6656; background: #102c27; border-radius: 10px; padding: 17px; margin-top: 13px; font-size: 12px; overflow-wrap: anywhere; }
 .result-label { color: #9ce7c4; font-size: 9px; letter-spacing: 1px; font-weight: 700; margin-bottom: 6px; }
 .result-label.failed { color: #f6bdb1; }

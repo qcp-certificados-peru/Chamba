@@ -44,7 +44,7 @@ function walk(root) { return root.children.flatMap(child => [child, ...walk(chil
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const source = fs.readFileSync(path.join(__dirname, "../app/static/companies.js"), "utf8");
 
-async function scenario(ready, { dropped = false, excel = false, retryUpload = false } = {}) {
+async function scenario(ready, { dropped = false, excel = false, retryUpload = false, december = false } = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -58,7 +58,8 @@ async function scenario(ready, { dropped = false, excel = false, retryUpload = f
   prepareLink.setAttribute("href", "#preparar");
   guideLink.setAttribute("href", "#guia");
   let notifyQuality, finishUpload, timer;
-  let now = 1000;
+  // Same UTC date, either side of midnight in Lima at the end of December.
+  let now = Date.parse(december ? "2027-01-01T04:59:00Z" : "2027-01-01T05:01:00Z");
   const context = {
     document: {
       getElementById: get, createElement: tag => new Element(tag),
@@ -114,6 +115,7 @@ async function scenario(ready, { dropped = false, excel = false, retryUpload = f
   qualityResult.textContent = "Previously issued Quality certificate";
   get("result-list").append(qualityResult);
   vm.runInNewContext(source, context, { filename: "companies.js" });
+  assert.equal(get("holiday-greeting").hidden, !december);
 
   let qualityNavigationPrevented = false;
   await prepareLink.fire("click", { preventDefault() { qualityNavigationPrevented = true; } });
@@ -237,7 +239,7 @@ async function scenario(ready, { dropped = false, excel = false, retryUpload = f
 }
 
 (async () => {
-  await scenario(true);
+  await scenario(true, { december: true });
   await scenario(true, { dropped: true });
   await scenario(true, { excel: true, retryUpload: true });
   await scenario(false);

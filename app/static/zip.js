@@ -52,9 +52,9 @@
     return new Blob([...chunks, ...directory, end], { type });
   }
 
-  function reportName(filename, used) {
+  function pdfName(filename, used) {
     const basename = filename.normalize("NFC").split(/[/\\]/).pop().replace(/\.pdf$/i, "");
-    let stem = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").replace(/^[ .]+|[ .]+$/g, "") || "Informe";
+    let stem = basename.replace(/[\x00-\x1f\x7f<>:"|?*]/g, "_").replace(/^[ .]+|[ .]+$/g, "") || "Documento";
     if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(stem)) stem = "_" + stem;
     while (encoder.encode(stem).length > 230) stem = Array.from(stem).slice(0, -1).join("");
     let name = stem + ".pdf";
@@ -63,14 +63,17 @@
     return name;
   }
 
-  async function reports(files) {
+  // Blobs are immutable. Reuse the checksum when a partial ZIP is completed
+  // or downloaded again, and let the browser free it with the batch.
+  const checksums = new WeakMap();
+  async function pdfs(files) {
     const used = new Set(), parts = [];
     for (const { filename, blob } of files) {
-      const crc = crc32(new Uint8Array(await blob.arrayBuffer()));
-      parts.push([reportName(filename, used), blob, crc]);
+      if (!checksums.has(blob)) checksums.set(blob, crc32(new Uint8Array(await blob.arrayBuffer())));
+      parts.push([pdfName(filename, used), blob, checksums.get(blob)]);
     }
     return create(parts);
   }
 
-  window.QCPZip = Object.freeze({ create, reports });
+  window.QCPZip = Object.freeze({ create, pdfs });
 })();

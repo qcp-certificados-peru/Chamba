@@ -30,7 +30,12 @@
   </header>
   <main class="layout">
     <section id="empresas" class="company-picker" aria-labelledby="company-title">
-      <div class="company-picker-heading"><span class="eyebrow">UN PORTAL · DOS EMPRESAS</span><h2 id="company-title">¿Para qué empresa vas a trabajar?</h2><p>Cada empresa conserva sus documentos, configuración y carpeta de emisión.</p></div>
+      <div class="company-intro">
+        <div class="company-picker-heading"><span class="eyebrow">UN PORTAL · DOS EMPRESAS</span><h2 id="company-title">¿Para qué empresa vas a trabajar?</h2><p>Cada empresa conserva sus documentos, configuración y carpeta de emisión.</p></div>
+        <div id="holiday-greeting" hidden>
+          <span>¡Feliz Navidad!</span>
+        </div>
+      </div>
       <div class="company-cards" role="group" aria-label="Seleccionar empresa">
         <button id="select-quality" class="company-card is-selected" type="button" aria-pressed="true">
           <span class="company-card-brand"><img src="/static/qcp-emblem.png" width="60" height="60" alt=""><span><strong>Quality</strong><small>Quality Control Perú S.A.C.</small></span></span>
@@ -94,14 +99,32 @@
           </details>
           <p id="signature-hint" class="signature-hint">Si tu Excel ya tiene firma, puedes continuar directamente.</p>
           <button id="submit" class="primary-button" type="submit" disabled>Preparar lote <span aria-hidden="true">→</span></button>
-          <p class="submit-hint">Los informes se descargan en PDF o ZIP, sin añadir QR ni guardarlos en Drive. Si un PDF queda por revisar, puedes elegir su tipo o preparar primero los demás.</p>
+          <p class="submit-hint">Descarga todo el lote en un ZIP. Si quedan archivos pendientes, te avisaremos antes de guardar el ZIP parcial.</p>
           <p id="progress" class="progress" role="status" aria-live="polite"></p>
         </form>
         <section id="results" class="results" aria-label="Resultados" hidden>
           <div class="results-heading"><h3>Resultados del lote</h3><span>Descarga y comparte</span></div>
-          <div id="report-export" class="batch-export" hidden>
-            <button id="download-reports" class="export-button" type="button">Descargar todos los informes</button>
+          <div id="pdf-export" class="batch-export" hidden>
+            <div class="zip-actions">
+              <button id="download-all" class="export-button" type="button">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+                Descargar todos los PDF (ZIP)
+              </button>
+              <span id="report-export" hidden><button id="download-reports" class="export-button" type="button">Descargar todos los informes (ZIP)</button></span>
+            </div>
             <p id="report-export-summary" role="status"></p>
+            <p id="zip-status" role="status"></p>
+            <dialog id="zip-confirmation" aria-labelledby="zip-title" aria-describedby="zip-summary">
+              <h3 id="zip-title">Faltan archivos en el ZIP</h3>
+              <p id="zip-summary"></p>
+              <ul id="zip-missing"></ul>
+              <p id="zip-guidance"></p>
+              <form method="dialog" class="zip-actions">
+                <button class="export-button" value="cancel" autofocus>Volver al lote</button>
+                <button class="export-button" value="retry" id="retry-zip" hidden>Reintentar descarga</button>
+                <button class="export-button" value="download" id="confirm-zip">Descargar ZIP parcial</button>
+              </form>
+            </dialog>
           </div>
           <div id="batch-export" class="batch-export" hidden>
             <button id="download-links" class="export-button" type="button">Descargar Excel de enlaces ↓</button>
@@ -138,7 +161,7 @@
       <ol class="steps">
         <li><span class="step-number">01</span><div><h3>Selecciona tus archivos</h3><p>Usa tu plantilla con la hoja <strong>Certificado</strong> o <strong>CERTIFICADO QCP</strong>. También puedes cargar certificados PDF con la indicación «Escanee este QR» o informes técnicos de mantenimiento, calibración y calificación.</p></div></li>
         <li><span class="step-number">02</span><div><h3>Revisa los archivos</h3><p>Los informes reconocidos reciben su membrete automáticamente. Si el título es ambiguo, elige el tipo de PDF. Para certificados PDF o Excel sin formato, selecciona Acreditado o No acreditado.</p></div></li>
-        <li><span class="step-number">03</span><div><h3>Descarga y comparte</h3><p>Descarga cada informe o todos juntos en un ZIP. Puedes reintentar los pendientes sin repetir el lote. Los certificados mantienen su QR de consulta.</p></div></li>
+        <li><span class="step-number">03</span><div><h3>Descarga y comparte</h3><p>Descarga un PDF por separado o todo el lote en un ZIP. Cada certificado conserva su QR original, incluso si reintentas la descarga.</p></div></li>
       </ol>
       <p class="disclaimer">La firma se incorpora como imagen; no es una firma digital. Cualquier persona con el enlace o el QR puede consultar y descargar el certificado.</p>
     </section>

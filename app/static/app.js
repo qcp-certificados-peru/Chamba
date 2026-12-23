@@ -4,6 +4,10 @@ let files = [];
 let busy = false;
 let ready = false;
 let canPublish = false;
+let usesDrive = false;
+// An interrupted POST may have succeeded in Drive. Keep it out of any
+// subsequent submission until the operator checks this specific file.
+const driveChecks = new WeakMap();
 let zipping = false;
 const maxBatchSize = 50;
 const codes = new Map();
@@ -15,7 +19,8 @@ const batchLinks = new Map();
 let batchPositions = new WeakMap();
 let nextBatchPosition = 0;
 let inspectionQueue = Promise.resolve();
-const directDownloads = new Map();
+// A batch keeps both direct PDFs and links to certificates already issued.
+const batchPdfs = new Map();
 let backgrounds = [];
 let certificateCodePattern = "";
 let maxCodeLength = 40;
@@ -30,8 +35,13 @@ function needsBackground(file) {
   return layouts.get(file)?.data?.needsBackground === true;
 }
 
+function publishesToDrive(file) {
+  return usesDrive && (/\.xls[xm]$/i.test(file.name) || pdfKind(file) === "certificate");
+}
+
 function canPrepare(file) {
   if (!layouts.get(file)?.data) return false;
+  if (driveChecks.get(file) === false && publishesToDrive(file)) return false;
   if (/\.pdf$/i.test(file.name)) {
     const kind = pdfKind(file);
     if (kind === "report") return true;
@@ -93,6 +103,24 @@ function renderFiles() {
     remove.addEventListener("click", () => { codes.delete(file); pdfModes.delete(file); certificateTypes.delete(file); layouts.delete(file); formatFooters.delete(file); files.splice(index, 1); renderFiles(); });
     top.append(name, remove);
     row.append(top);
+    if (driveChecks.has(file) && publishesToDrive(file)) {
+      row.className += " needs-review";
+      const hint = document.createElement("small");
+      hint.className = "background-hint";
+      hint.textContent = "Emisión sin confirmar. Si el PDF ya está en Drive, descárgalo allí y quita este archivo de la lista. Prepararlo otra vez generaría otro QR.";
+      const label = document.createElement("label");
+      label.className = "drive-check";
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = driveChecks.get(file);
+      check.disabled = busy;
+      check.addEventListener("change", () => {
+        driveChecks.set(file, check.checked);
+        updateSubmitState();
+      });
+      label.append(check, document.createTextNode("Revisé Drive y confirmé que falta este PDF."));
+      row.append(hint, label);
+    }
     const layout = layouts.get(file);
     if (layout?.error) row.className += " needs-review";
     if (!isPdf || layout?.error) {
@@ -175,7 +203,7 @@ function renderFiles() {
       const hint = document.createElement("small");
       hint.className = "background-hint";
       hint.textContent = isPdf ? (pdfKind(file) === "background"
-        ? "Descarga individual sin QR ni Drive. Para incluirlo en el ZIP, elige Informe técnico."
+        ? "Se incluye en el ZIP del lote, sin añadir QR ni guardarlo en Drive."
         : "Elige el fondo para emitir el certificado con su QR junto a «Escanee este QR».") :
         "Conservaremos los formatos existentes. Este fondo solo se añadirá a las hojas que no tengan uno.";
       row.append(hint);
@@ -290,16 +318,19 @@ function orderedValues(map) {
   return [...map].sort(([a], [b]) => a - b).map(([, value]) => value);
 }
 
-function reportsForZip() {
-  return orderedValues(directDownloads).filter(item => item.kind === "report");
-}
-
 function updateBatchExport() {
-  const count = reportsForZip().length;
-  $("report-export").hidden = count === 0;
-  $("download-reports").disabled = busy || zipping || !count;
-  $("report-export-summary").textContent = zipping ? "Creando el ZIP…" :
-    `${count} ${count === 1 ? "informe preparado" : "informes preparados"} · Un PDF por informe en un solo ZIP.`;
+  const count = batchPdfs.size;
+  const reports = [...batchPdfs.values()].filter(item => item.kind === "report").length;
+  const onlyReports = reports === count;
+  $("pdf-export").hidden = !count;
+  $("download-all").hidden = onlyReports;
+  $("download-all").disabled = busy || zipping || !count;
+  $("download-reports").hidden = !reports;
+  $("download-reports").disabled = busy || zipping || !reports;
+  $("download-reports").textContent = onlyReports ? "Descargar todos los informes (ZIP)" : `Solo informes (${reports})`;
+  $("report-export").hidden = !reports;
+  $("report-export-summary").textContent = (count === 1 ? "1 PDF listo." : `${count} PDF listos en el orden del lote.`) +
+    (batchLinks.size ? " Descargar el ZIP conserva los QR originales." : "");
   $("batch-export").hidden = batchLinks.size === 0;
   $("download-links").disabled = busy || batchLinks.size === 0;
   $("batch-export-summary").textContent = `${batchLinks.size} ${batchLinks.size === 1 ? "PDF con enlace de Drive" : "PDF con enlaces de Drive"}. Solo incluye documentos preparados correctamente.`;
@@ -316,22 +347,106 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-$("download-reports").addEventListener("click", async () => {
-  const reports = reportsForZip();
-  if (busy || zipping || !reports.length) return;
+async function loadIssuedPdf(item) {
+  // Use the same verified download as the card. Never re-issue a certificate
+  // or fetch its public Drive viewer, which would give us HTML.
+  const response = await fetch(item.downloadUrl, { mode: "same-origin", redirect: "error" });
+  if (response.status !== 200 || !/^application\/pdf(?:;|$)/i.test(response.headers.get("content-type") || "")) {
+    throw new Error("PDF no disponible");
+  }
+  const blob = await response.blob();
+  if (await blob.slice(0, 5).text() !== "%PDF-") throw new Error("PDF no válido");
+  return blob;
+}
+
+function confirmPartialZip(count, pending, uncertain, unavailable) {
+  const dialog = $("zip-confirmation");
+  const missing = $("zip-missing");
+  missing.replaceChildren();
+  for (const [names, reason] of [[pending, "Por preparar"], [uncertain, "Emisión sin confirmar"], [unavailable, "Error de descarga"]]) {
+    for (const name of names) {
+      const entry = document.createElement("li");
+      entry.textContent = `${name} · ${reason}`;
+      missing.append(entry);
+    }
+  }
+  $("zip-summary").textContent = `Puedes descargar ${count} PDF. ` +
+    (missing.children.length === 1 ? "Este archivo quedará fuera." : "Estos archivos quedarán fuera.");
+  $("zip-guidance").textContent = [
+    pending.length ? "Vuelve al lote para preparar los pendientes." : "",
+    uncertain.length ? "Revisa en Drive las emisiones sin confirmar antes de repetirlas." : "",
+    unavailable.length ? "Reintentar solo descarga los PDF que fallaron. Se conservan los QR originales." : "",
+  ].join(" ").trim();
+  $("retry-zip").hidden = !unavailable.length;
+  $("confirm-zip").textContent = `Descargar ${count} PDF`;
+  dialog.returnValue = "";
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+    dialog.showModal();
+  });
+}
+
+async function downloadZip(onlyReports) {
+  if (busy || zipping) return;
+  const items = orderedValues(batchPdfs).filter(item => !onlyReports || item.kind === "report");
+  if (!items.length) return;
+  const status = $("zip-status");
+  // Files picked for a new batch don't belong to the results still on screen.
+  const pending = [], uncertain = [];
+  const reportsSubset = onlyReports && items.length < batchPdfs.size;
+  for (const file of files) {
+    if (!batchPositions.has(file)) continue;
+    if (reportsSubset && (!/\.pdf$/i.test(file.name) || ["certificate", "background"].includes(pdfKind(file)))) continue;
+    (driveChecks.get(file) === false ? uncertain : pending).push(file.name);
+  }
   zipping = true;
   updateBatchExport();
   updateSubmitState();
   try {
-    downloadBlob(await window.QCPZip.reports(reports), "Informes_tecnicos_Quality.zip");
+    // One GET at a time. Retain each success so retrying the ZIP only reads
+    // missing PDFs, even if Drive is temporarily unavailable during a batch.
+    let available, partial;
+    while (true) {
+      const toFetch = items.filter(item => !item.blob);
+      const unavailable = [];
+      for (const [index, item] of toFetch.entries()) {
+        status.textContent = `Recuperando PDF ${index + 1} de ${toFetch.length} · ${item.filename}`;
+        try {
+          item.blob = await loadIssuedPdf(item);
+        } catch {
+          unavailable.push(item.filename);
+        }
+      }
+      available = items.filter(item => item.blob);
+      if (!available.length) {
+        status.textContent = `Falló la descarga de ${unavailable.join(", ")}. Pulsa el botón del ZIP para reintentar. Se conservan los QR originales.`;
+        return;
+      }
+      partial = pending.length + uncertain.length + unavailable.length > 0;
+      if (!partial) break;
+      status.textContent = "Revisa los archivos pendientes antes de descargar.";
+      const choice = await confirmPartialZip(available.length, pending, uncertain, unavailable);
+      if (choice === "download") break;
+      if (choice === "retry" && unavailable.length) continue;
+      status.textContent = "Descarga cancelada. Tus resultados siguen disponibles.";
+      return;
+    }
+    status.textContent = "Creando el ZIP…";
+    const zip = await window.QCPZip.pdfs(available);
+    const name = onlyReports ? "Informes_tecnicos_Quality" : "Documentos_Quality";
+    downloadBlob(zip, name + (partial ? "_parcial.zip" : ".zip"));
+    status.textContent = `ZIP${partial ? " parcial" : ""} preparado con ${available.length} PDF.`;
   } catch {
-    message("No se pudo crear el ZIP. Vuelve a intentarlo o descarga los informes individualmente.");
+    status.textContent = "No se pudo crear el ZIP. Vuelve a intentarlo o descarga los PDF individualmente.";
   } finally {
     zipping = false;
     updateBatchExport();
     updateSubmitState();
   }
-});
+}
+
+$("download-all").addEventListener("click", () => downloadZip(false));
+$("download-reports").addEventListener("click", () => downloadZip(true));
 
 $("download-links").addEventListener("click", () => {
   if (busy || !batchLinks.size) return;
@@ -463,8 +578,10 @@ $("certificate-form").addEventListener("submit", async (event) => {
     $("result-list").querySelectorAll(".failed").forEach((card) => card.remove());
   } else {
     batchLinks.clear();
-    for (const item of directDownloads.values()) URL.revokeObjectURL(item.downloadUrl);
-    directDownloads.clear();
+    for (const item of batchPdfs.values()) {
+      if (item.processingMode === "background-only") URL.revokeObjectURL(item.downloadUrl);
+    }
+    batchPdfs.clear();
     batchPositions = new WeakMap();
     nextBatchPosition = 0;
     $("result-list").replaceChildren();
@@ -474,6 +591,7 @@ $("certificate-form").addEventListener("submit", async (event) => {
   for (const file of files) {
     if (!batchPositions.has(file)) batchPositions.set(file, nextBatchPosition++);
   }
+  $("zip-status").textContent = "";
   updateBatchExport();
   $("results").hidden = false;
   const completed = new Set();
@@ -500,27 +618,28 @@ $("certificate-form").addEventListener("submit", async (event) => {
         form.append("versionFormato", footer.version.trim());
       }
       if (signature && isExcel) form.append("firma", signature);
+      let response, result;
       try {
-        let response = await fetch("/api/certificates", { method: "POST", body: form });
+        response = await fetch("/api/certificates", { method: "POST", body: form });
         if (response.status === 410 && uploadToken) {
           // Eviction, expiry or a deployment can remove the private temporary copy.
           // This response occurs before publication, so resending cannot duplicate it.
           form.delete("excelToken");
           form.append("excel", file);
+          response = undefined;
           response = await fetch("/api/certificates", { method: "POST", body: form });
         }
-        let result;
         if (response.ok && response.headers.get("X-Processing-Mode") === "background-only") {
           const blob = await response.blob();
           result = { sourceType: "pdf", processingMode: "background-only", filename: file.name,
             kind: response.headers.get("X-Pdf-Kind"), pages: Number(response.headers.get("X-Background-Pages")),
             downloadUrl: URL.createObjectURL(blob), blob, formatPreserved: true, warnings: [] };
-          directDownloads.set(batchPositions.get(file), result);
         } else {
           result = await response.json();
         }
         if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "La carga no es válida.");
         addResult(file, result, null);
+        batchPdfs.set(batchPositions.get(file), result);
         if (result.filename && window.QCPLinksExcel?.isDriveLink(result.driveUrl)) {
           batchLinks.set(batchPositions.get(file), { filename: result.filename, driveUrl: result.driveUrl });
         }
@@ -531,7 +650,15 @@ $("certificate-form").addEventListener("submit", async (event) => {
         formatFooters.delete(file);
         completed.add(file);
       } catch (error) {
-        addResult(file, null, error instanceof TypeError ? "No se pudo conectar con el portal. Revisa tu conexión e inténtalo de nuevo." : error.message);
+        const unknown = !response || response.ok || response.status === 408 ||
+          (response.status >= 500 && (!result?.storageError || result.storageError.code === "DRIVE_NETWORK"));
+        if (publishesToDrive(file) && unknown) {
+          driveChecks.set(file, false);
+          addResult(file, null, "Emisión sin confirmar. Revisa Drive antes de volver a preparar este archivo para evitar otro QR." +
+            (result?.detail ? " " + result.detail : ""));
+        } else {
+          addResult(file, null, error instanceof TypeError ? "No se pudo conectar con el portal. Revisa tu conexión e inténtalo de nuevo." : error.message);
+        }
       } finally {
         clearInterval(timer);
       }
@@ -560,6 +687,7 @@ async function initialize() {
     $("local-notice").hidden = !config.localMode;
     ready = true;
     canPublish = config.uploadsEnabled === true;
+    usesDrive = config.storageBackend === "drive";
     $("setup-notice").hidden = canPublish;
     if (!canPublish) {
       $("setup-notice").textContent = "Puedes preparar informes y PDF de solo fondo. La emisión de certificados espera la conexión con Drive.";

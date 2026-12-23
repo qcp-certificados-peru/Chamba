@@ -241,4 +241,10 @@
     } catch { message("No se pudo crear el Excel de enlaces de Starlab."); }
   });
   render();
+
+  const greeting = byId("holiday-greeting");
+  if (greeting) {
+    const month = new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", month: "numeric" });
+    greeting.hidden = month.format(Date.now()) !== "12";
+  }
 })();
